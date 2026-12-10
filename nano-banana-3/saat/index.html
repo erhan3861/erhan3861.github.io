@@ -1,0 +1,526 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script>
+/* ================================================================
+   EDIT ME: hero copy. The "|" in the headline marks where the words
+   split around the bracelet on wide screens (it is not shown).
+   ================================================================ */
+window.HERO = {
+  brand:    'MAISON ÉCLAT',
+  headline: 'Time, in its | finest light.',
+  subline:  'Handcrafted automatic watches.',
+  cta:      'Explore the collection',
+  ctaHref:  '#collection',
+  materials: [                       // folder name, label, swatch colour
+    { id: 'steel', label: 'Steel', swatch: 'linear-gradient(135deg,#f4f5f7,#8d939b 55%,#d9dce0)' },
+    { id: 'gold',  label: 'Gold',  swatch: 'linear-gradient(135deg,#f7e3a3,#b8862f 55%,#e9c977)' },
+    { id: 'black', label: 'Black', swatch: 'linear-gradient(135deg,#55585e,#111214 55%,#2c2e33)' },
+  ],
+};
+</script>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Time, in its finest light.</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300;1,400&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
+<link rel="preload" as="image" href="color.png">
+<style>
+  :root{
+    --ink:#ece6da; --mute:rgba(236,230,218,.62); --gold:#d9b878;
+    --serif:'Cormorant Garamond',Georgia,'Times New Roman',serif;
+    --sans:Jost,system-ui,-apple-system,'Segoe UI',sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#060607;color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased}
+  body{overflow:hidden}
+  .hero{position:relative;width:100%;height:100vh;height:100svh;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+
+  /* 1 · background */
+  .bg{position:absolute;inset:0;z-index:0;
+    background:
+      radial-gradient(60% 55% at 50% 46%, #1d1d20 0%, #121214 45%, #08080a 80%, #050506 100%);}
+  .bg::after{content:"";position:absolute;inset:0;opacity:.05;mix-blend-mode:overlay;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");}
+
+  /* 2 · headline, behind the watch */
+  .headline{position:absolute;z-index:1;inset:0;pointer-events:none;font-family:var(--serif);font-weight:300;
+    letter-spacing:-.01em;line-height:.92;color:var(--ink);white-space:nowrap}
+  .headline span{position:absolute;display:block}
+  .headline em{font-style:italic;color:#f1e3c4}
+  .headline.stack{text-align:center}
+  .headline.stack span{position:static}
+
+  /* 3 + 4 · watch and light (one WebGL canvas) */
+  canvas{position:absolute;inset:0;width:100%;height:100%;z-index:2;pointer-events:none;opacity:0;transition:opacity 1.2s ease}
+  canvas.on{opacity:1}
+  .poster{position:absolute;z-index:2;pointer-events:none;object-fit:contain;transition:opacity 1s ease;
+    --fadeV:linear-gradient(to bottom,transparent 7%,#000 30%,#000 70%,transparent 93%);
+    -webkit-mask:url(cutout.png) center/100% 100% no-repeat,var(--fadeV);-webkit-mask-composite:source-in;
+    mask:url(cutout.png) center/100% 100% no-repeat,var(--fadeV);mask-composite:intersect}
+  .poster.off{opacity:0}
+
+  /* 5 · subline, CTA, controls */
+  .ui{position:absolute;inset:0;z-index:3;pointer-events:none}
+  .ui > *{pointer-events:auto}
+  .nav{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;
+    padding:28px clamp(20px,4.5vw,64px)}
+  .brand{font-size:12px;letter-spacing:.42em;font-weight:500;color:var(--ink)}
+  .nav a{color:var(--mute);text-decoration:none;font-size:12px;letter-spacing:.22em;text-transform:uppercase}
+  .nav a:hover{color:var(--ink)}
+  .copy{position:absolute;left:clamp(20px,4.5vw,64px);bottom:clamp(28px,8vh,84px);max-width:320px}
+  .cta{white-space:nowrap}
+  .sub{font-size:13px;letter-spacing:.28em;text-transform:uppercase;color:var(--mute);line-height:1.7;margin-bottom:22px}
+  .cta{display:inline-flex;align-items:center;gap:14px;padding:15px 26px;border:1px solid rgba(217,184,120,.55);border-radius:999px;
+    color:var(--ink);text-decoration:none;font-size:13px;letter-spacing:.14em;text-transform:uppercase;
+    background:rgba(10,10,12,.35);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+    transition:background .35s,border-color .35s,color .35s}
+  .cta i{display:block;width:22px;height:1px;background:var(--gold);position:relative;transition:width .35s}
+  .cta i::after{content:"";position:absolute;right:0;top:-3px;width:7px;height:7px;border-top:1px solid var(--gold);border-right:1px solid var(--gold);transform:rotate(45deg)}
+  .cta:hover{background:rgba(217,184,120,.14);border-color:var(--gold)}
+  .cta:hover i{width:32px}
+  .cta:focus-visible,.sw button:focus-visible,.motion:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+
+  .sw{position:absolute;right:clamp(20px,4.5vw,64px);bottom:clamp(28px,8vh,84px);display:flex;flex-direction:column;align-items:flex-end;gap:12px}
+  .sw .lbl{font-size:11px;letter-spacing:.3em;text-transform:uppercase;color:var(--mute)}
+  .sw .row{display:flex;gap:12px}
+  .sw button{width:26px;height:26px;border-radius:50%;border:0;cursor:pointer;position:relative;background:var(--s);
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.18),0 2px 8px rgba(0,0,0,.6);transition:transform .25s}
+  .sw button::after{content:"";position:absolute;inset:-6px;border-radius:50%;border:1px solid transparent;transition:border-color .3s}
+  .sw button[aria-pressed="true"]::after{border-color:rgba(236,230,218,.7)}
+  .sw button:hover{transform:scale(1.08)}
+
+  .hint{position:absolute;left:50%;bottom:clamp(18px,3.2vh,34px);transform:translateX(-50%);font-size:10.5px;letter-spacing:.32em;
+    text-transform:uppercase;color:rgba(236,230,218,.6);transition:opacity 1s;white-space:nowrap}
+  .hint.gone{opacity:0}
+  .motion{position:absolute;left:50%;top:84px;transform:translateX(-50%);display:none;padding:10px 18px;border-radius:999px;
+    border:1px solid rgba(236,230,218,.3);background:rgba(10,10,12,.55);color:var(--ink);font:500 11px var(--sans);letter-spacing:.2em;text-transform:uppercase;cursor:pointer}
+  .motion.show{display:block}
+
+  /* narrow / portrait */
+  @media (max-aspect-ratio: 17/20){
+    .nav{padding:22px 22px}
+    .nav a{display:none}
+    .copy{left:0;right:0;max-width:none;text-align:center;bottom:calc(env(safe-area-inset-bottom) + 92px)}
+    .sub{font-size:11.5px;letter-spacing:.24em;margin-bottom:16px}
+    .cta{padding:14px 24px;font-size:12px}
+    .sw{right:0;left:0;align-items:center;bottom:calc(env(safe-area-inset-bottom) + 30px);flex-direction:column-reverse;gap:10px}
+    .hint{display:none}
+  }
+  @media (prefers-reduced-motion: reduce){
+    canvas,.poster,.cta,.cta i,.sw button{transition:none}
+  }
+</style>
+</head>
+<body>
+<section class="hero" id="hero" aria-label="Featured watch">
+  <div class="bg"></div>
+  <h1 class="headline" id="headline"></h1>
+  <img class="poster" id="poster" src="color.png" alt="Automatic watch with a blue sunburst dial and fluted bezel">
+  <canvas id="gl" aria-hidden="true"></canvas>
+  <div class="ui">
+    <nav class="nav"><span class="brand" id="brand"></span><a href="#collection">Collection</a></nav>
+    <button class="motion" id="motion" type="button">Enable motion light</button>
+    <div class="copy">
+      <p class="sub" id="sub"></p>
+      <a class="cta" id="cta" href="#"><span></span><i aria-hidden="true"></i></a>
+    </div>
+    <div class="sw" id="sw" role="group" aria-label="Material"><span class="lbl" id="swl"></span><div class="row"></div></div>
+    <div class="hint" id="hint">Move to light the watch</div>
+  </div>
+</section>
+
+<script>
+(() => {
+'use strict';
+const C = window.HERO;
+const $ = id => document.getElementById(id);
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- copy ---------- */
+const [hA, hB] = C.headline.split('|').map(s => s.trim());
+const H1 = $('headline');
+H1.innerHTML = `<span class="a"></span><span class="b"><em></em></span>`;
+H1.querySelector('.a').textContent = hA;
+H1.querySelector('.b em').textContent = hB || '';
+H1.setAttribute('aria-label', `${hA} ${hB || ''}`.trim());
+$('brand').textContent = C.brand;
+$('sub').textContent = C.subline;
+$('cta').href = C.ctaHref; $('cta').querySelector('span').textContent = C.cta;
+
+/* ---------- layout ---------- */
+const IMG = { w: 1196, h: 1512 };               // the maps' size; updated on load
+const STRAP = 0.31;                             // bracelet width as a fraction of the image width
+const CASE = [0.255, 0.745];                    // case top/bottom as a fraction of image height (from the top)
+let rect = { x: 0, y: 0, w: 1, h: 1 }, W = innerWidth, H = innerHeight;
+const meas = document.createElement('canvas').getContext('2d');
+function textW(t, px, italic) { meas.font = `${italic ? 'italic ' : ''}300 ${px}px 'Cormorant Garamond', Georgia, serif`; return meas.measureText(t).width; }
+
+function layout() {
+  W = innerWidth; H = innerHeight;
+  const A = IMG.w / IMG.h, stack = W / H < 0.85;
+  const sA = H1.querySelector('.a'), sB = H1.querySelector('.b');
+  H1.classList.toggle('stack', stack);
+  if (!stack) {
+    const h = H, w = h * A;
+    rect = { x: (W - w) / 2, y: (H - h) / 2, w, h };
+    const strapW = w * STRAP, sl = W / 2 - strapW / 2, sr = W / 2 + strapW / 2;
+    const tuck = strapW * 0.14, margin = Math.max(20, W * 0.045);
+    const avail = sl + tuck - margin;                            // room for each half
+    const need = Math.max(textW(hA, 100), textW(hB, 100, true)) / 100;
+    const fs = Math.min(avail / need, H * 0.14, 140);
+    // the strap is visible from ~9% of the image height; sit the words on the upper bracelet
+    const top = Math.max(88, rect.y + h * 0.235 - fs);
+    Object.assign(H1.style, { fontSize: fs + 'px', top: 0 });
+    Object.assign(sA.style, { left: 'auto', right: (W - sl - tuck) + 'px', top: top + 'px' });
+    Object.assign(sB.style, { left: (sr - tuck) + 'px', right: 'auto', top: top + 'px' });
+  } else {
+    const fs = Math.min(W * 0.13, 64);
+    const headTop = 76, headBot = headTop + fs * 0.92 * 2;
+    Object.assign(H1.style, { fontSize: fs + 'px', top: headTop + 'px' });
+    sA.style.cssText = ''; sB.style.cssText = '';
+    // watch: between the headline and the bottom UI, case clear of both
+    const bottomUI = 196 + (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sab')) || 0);
+    const top = headBot - 0.12 * 0;                                 // case starts well below the headline
+    let h = Math.min((H - bottomUI) - (headBot - 40), (W * 1.22) / A);
+    const w = h * A;
+    // centre the case (not the image) in the free band
+    const caseMid = (CASE[0] + CASE[1]) / 2;
+    const bandMid = (headBot + (H - bottomUI)) / 2;
+    rect = { x: (W - w) / 2, y: bandMid - h * caseMid, w, h };
+  }
+  const p = $('poster');
+  Object.assign(p.style, { left: rect.x + 'px', top: rect.y + 'px', width: rect.w + 'px', height: rect.h + 'px' });
+  resizeGL();
+}
+
+/* ---------- input: pointer, touch drag, device tilt ---------- */
+const light = { x: 0.3, y: 0.78, tx: 0.3, ty: 0.78 };       // image uv, y up
+let lastInput = performance.now(), hintGone = false, tilt = false;
+function aim(cx, cy) {
+  light.tx = (cx - rect.x) / rect.w;
+  light.ty = 1 - (cy - rect.y) / rect.h;
+  light.tx = Math.max(-0.6, Math.min(1.6, light.tx));
+  light.ty = Math.max(-0.4, Math.min(1.4, light.ty));
+  poke();
+}
+function poke() {
+  lastInput = performance.now();
+  if (!hintGone) { hintGone = true; $('hint').classList.add('gone'); }
+  wake();
+}
+const hero = $('hero');
+hero.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' || e.buttons) aim(e.clientX, e.clientY); });
+hero.addEventListener('pointerdown', e => { if (!e.target.closest('a,button')) aim(e.clientX, e.clientY); });
+
+function onTilt(e) {
+  if (e.gamma == null) return;
+  tilt = true;
+  const gx = Math.max(-1, Math.min(1, e.gamma / 30));
+  const gy = Math.max(-1, Math.min(1, (e.beta - 40) / 30));
+  light.tx = 0.5 + gx * 0.75;
+  light.ty = 0.5 - gy * 0.6;
+  poke();
+}
+const DOE = window.DeviceOrientationEvent;
+if (DOE && matchMedia('(pointer: coarse)').matches) {
+  if (typeof DOE.requestPermission === 'function') {                // iOS 13+
+    const b = $('motion'); b.classList.add('show');
+    b.addEventListener('click', async () => {
+      try { if (await DOE.requestPermission() === 'granted') addEventListener('deviceorientation', onTilt); } catch (_) {}
+      b.classList.remove('show');
+    });
+  } else addEventListener('deviceorientation', onTilt);
+}
+
+/* ---------- material switcher ---------- */
+const row = $('sw').querySelector('.row');
+C.materials.forEach((m, i) => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.style.setProperty('--s', m.swatch);
+  b.setAttribute('aria-label', m.label); b.setAttribute('aria-pressed', i === 0);
+  b.addEventListener('click', () => setMaterial(m.id));
+  row.appendChild(b);
+});
+function markMaterial(id) {
+  const i = C.materials.findIndex(m => m.id === id);
+  [...row.children].forEach((b, j) => b.setAttribute('aria-pressed', j === i));
+  $('swl').textContent = C.materials[i].label;
+}
+markMaterial(C.materials[0].id);
+
+/* ---------- WebGL ---------- */
+const cv = $('gl');
+const gl = cv.getContext('webgl2', { premultipliedAlpha: true, alpha: true, antialias: false });
+let dpr = 1, prog, U = {}, ready = false;
+function resizeGL() {
+  if (!gl) return;
+  dpr = Math.min(devicePixelRatio || 1, W < 700 ? 2 : 1.75);
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  gl.viewport(0, 0, cv.width, cv.height);
+  wake();
+}
+
+const VS = `#version 300 es
+void main(){ vec2 p = vec2(float((gl_VertexID<<1)&2), float(gl_VertexID&2)); gl_Position = vec4(p*2.-1., 0., 1.); }`;
+
+const FS = `#version 300 es
+precision highp float;
+uniform sampler2D tAlbA, tMetA, tRouA, tAlbB, tMetB, tRouB, tNrm, tDep, tCut, tAo, tEmi;
+uniform vec4 uRect;          // device px, GL origin bottom-left
+uniform vec2 uRes;
+uniform vec3 uLight;         // image uv (y up), height
+uniform float uAsp, uMix, uSweep, uLume, uTime, uInt, uExp;
+out vec4 o;
+const float PI = 3.14159265;
+const float HS = 0.075;      // depth -> height scale (in image-height units)
+
+vec3 lin(vec3 c){ return c*c*(c*.32+.68); }                 // cheap sRGB -> linear
+vec3 aces(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14), 0., 1.); }
+float ign(vec2 p){ return fract(52.9829189*fract(dot(p, vec2(.06711056,.00583715)))); }
+float dGGX(float nh, float a){ float a2=a*a; float d=nh*nh*(a2-1.)+1.; return a2/(PI*d*d); }
+float vis(float nl, float nv, float a){ float k=a*.5; return .25/((nl*(1.-k)+k)*(nv*(1.-k)+k)); }
+vec3 fres(vec3 f0, float c){ return f0+(1.-f0)*pow(1.-c, 5.); }
+
+// studio environment: a big overhead softbox and two tall strips that follow the key light a little
+vec3 env(vec3 R, float r, float lx){
+  float top   = smoothstep(.05 - r*.2, .8, R.y);
+  float sx    = R.x - (lx - .5)*.5;
+  float strip = exp(-pow((abs(sx) - .58)/(.09 + r*.4), 2.)) * smoothstep(-.7, .2, R.y);
+  float floorL = .02*smoothstep(.2, -.8, R.y);
+  return vec3(1., .975, .94)*(top*.75 + strip*.5) + vec3(.6,.66,.78)*(.035 + floorL);
+}
+
+float shadow(vec3 P, vec3 Lp, float j){
+  vec3 dir = Lp - P;
+  float res = 1.;
+  for (int i = 0; i < 22; i++){
+    float t = (float(i) + j)/22.;
+    vec3 q = P + dir*(t*t*.45 + .004);
+    vec2 s = vec2(q.x/uAsp, q.y);
+    if (s.x < 0. || s.y < 0. || s.x > 1. || s.y > 1.) break;
+    float h = textureLod(tDep, s, 1.5).r*HS;
+    res = min(res, smoothstep(-.0035, .0025 + t*.016, q.z - h));
+  }
+  return res;
+}
+
+void main(){
+  vec2 uv = (gl_FragCoord.xy - uRect.xy)/uRect.zw;
+  vec2 cuv = clamp(uv, 0., 1.);
+  float inside = step(0., uv.x)*step(uv.x, 1.)*step(0., uv.y)*step(uv.y, 1.);
+  float ends = smoothstep(.07, .30, cuv.y)*smoothstep(.07, .30, 1. - cuv.y);  // bracelet fades into the dark
+  vec4 cut = texture(tCut, cuv);
+  float a = cut.a*inside*ends;
+
+  vec3 V = vec3(0., 0., 1.);
+  vec3 Lp = vec3(uLight.x*uAsp, uLight.y, uLight.z);
+  vec3 col = vec3(0.);
+
+  if (a > .002){
+    vec3 alb = lin(mix(texture(tAlbA, cuv).rgb, texture(tAlbB, cuv).rgb, uMix));
+    float met = mix(texture(tMetA, cuv).r, texture(tMetB, cuv).r, uMix);
+    float rr  = mix(texture(tRouA, cuv).r, texture(tRouB, cuv).r, uMix);
+    float rough = mix(.12, .58, rr);
+    vec3 n = texture(tNrm, cuv).rgb*2. - 1.; n.y = -n.y;
+    vec3 N = normalize(n + vec3(0., 0., .15));
+    float ao = clamp(textureLod(tAo, cuv, 1.).r*2., .2, 1.6);
+    float dep = texture(tDep, cuv).r;
+    vec3 P = vec3(uv.x*uAsp, uv.y, dep*HS);
+
+    vec3 Lv = Lp - P; float d = length(Lv); vec3 L = Lv/d;
+    vec3 Hh = normalize(L + V);
+    float nl = max(dot(N, L), 0.), nv = max(N.z, .05), nh = max(dot(N, Hh), 0.), vh = max(dot(V, Hh), 0.);
+    vec3 F0 = mix(vec3(.04), alb, met);
+    float aR = rough*rough;
+    float aL = clamp(aR + .38/(2.*d), 0., 1.);                // large soft key: widen the lobe
+    float norm = (aR*aR)/(aL*aL);
+    vec3 F = fres(F0, vh);
+    vec3 spec = dGGX(nh, aL)*vis(nl, nv, aL)*F*mix(1., norm, .55);
+    vec3 diff = alb*(1. - met)*(1. - F)/PI;
+    float att = 1./(1. + d*d*3.2);
+    float sh = nl > 0. ? shadow(P, Lp, ign(gl_FragCoord.xy)) : 0.;
+    vec3 sheen = alb*met*ao*.32;                               // brushed metal scatters the big key widely
+    col += (diff + spec + sheen)*nl*att*sh*uInt*vec3(1., .955, .9);
+
+    // ambient: studio reflections for metal, a faint fill for the dial; baked cavities from the render
+    vec3 R = reflect(-V, N);
+    vec3 Fa = fres(F0, nv);
+    col += alb*ao*.11;                                         // the studio look of the render, dimmed
+    col += env(R, rough, uLight.x)*Fa*ao*.22*(1. - .45*rough);
+
+    // idle sweep: a long soft highlight gliding diagonally over case and bracelet
+    if (uSweep >= 0.){
+      vec2 sd = normalize(vec2(1., -.62));
+      float pos = mix(-.95, .95, uSweep);
+      float band = exp(-pow((dot(uv - .5, sd) - pos)/.1, 2.));
+      vec3 Ls = normalize(vec3(sd*pos*1.3, 1.));
+      vec3 Hs = normalize(Ls + V);
+      float as = max(aR, .05) + .1;
+      vec3 sp = (dGGX(max(dot(N, Hs), 0.), as)*.5 + 1.2)*fres(F0, max(dot(V, Hs), 0.))*max(dot(N, Ls), 0.);
+      col += sp*band*met*sin(uSweep*PI)*ao*1.6;
+    }
+
+    // lume: the indices glow, breathing
+    vec3 em = texture(tEmi, cuv).rgb; em = mix(vec3(dot(em, vec3(.3,.59,.11))*1.6), em, .5);
+    col += lin(em)*vec3(.82, 1., .9)*uLume*.4;
+  }
+
+  vec3 w = aces(col*uExp);
+  w = pow(w, vec3(1./2.2));
+
+  // ---- light effects (added over everything: watch, headline, background) ----
+  vec2 px = gl_FragCoord.xy;
+  vec2 lpx = uRect.xy + uLight.xy*uRect.zw;
+  float rr2 = length(px - lpx)/max(uRes.x, uRes.y);
+  vec3 glow = vec3(1., .9, .76)*(.05*exp(-rr2*rr2*9.) + .018*exp(-rr2*rr2*1.5));
+  // lume bloom (spills past the dial)
+  vec3 bl = textureLod(tEmi, cuv, 3.).rgb*.55 + textureLod(tEmi, cuv, 4.5).rgb*.6 + textureLod(tEmi, cuv, 6.).rgb*.7;
+  bl = mix(vec3(dot(bl, vec3(.3,.59,.11))), bl, .6)*inside*uLume*vec3(.7, 1., .85)*.2;
+  // soft contact shadow on the backdrop, thrown away from the light
+  vec2 off = (uLight.xy - .5)*vec2(.045, .03);
+  vec2 su = clamp(uv + off, 0., 1.);
+  float ds = textureLod(tCut, su, 4.5).a*ends*inside;
+  float sa = ds*.55*(1. - a);
+
+  o = vec4(w*a + glow*(1. - a*.6) + bl, a + sa);
+}`;
+
+function compile(type, src) {
+  const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+  return s;
+}
+function mkTex(img, unit) {
+  let src = img;
+  const m = Math.max(img.width, img.height);
+  if (m > 2048) {                                                  // textures max 2048 px
+    const k = 2048 / m, c = document.createElement('canvas');
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); src = c;
+  }
+  const t = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return t;
+}
+const loadImg = src => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+const loadOr = (src, fb) => loadImg(src).catch(() => loadImg(fb));
+
+// texture units
+const UNIT = { tAlbA: 0, tMetA: 1, tRouA: 2, tAlbB: 3, tMetB: 4, tRouB: 5, tNrm: 6, tDep: 7, tCut: 8, tAo: 9, tEmi: 10 };
+const sets = {};                     // id -> {alb, met, rou} textures
+let cur = C.materials[0].id, fade = null;
+async function loadSet(id) {
+  if (sets[id]) return sets[id];
+  const [a, m, r] = await Promise.all(['albedo', 'metal', 'roughness'].map(k => loadOr(`${id}/${k}.png`, `${k}.png`)));
+  return (sets[id] = { alb: mkTex(a, 11), met: mkTex(m, 11), rou: mkTex(r, 11) });
+}
+function bindSet(s, slot) {
+  const u = slot === 'A' ? [0, 1, 2] : [3, 4, 5];
+  [s.alb, s.met, s.rou].forEach((t, i) => { gl.activeTexture(gl.TEXTURE0 + u[i]); gl.bindTexture(gl.TEXTURE_2D, t); });
+}
+async function setMaterial(id) {
+  markMaterial(id);
+  if (!ready || id === cur || fade) { if (!ready) cur = id; return; }
+  const s = await loadSet(id);
+  bindSet(s, 'B');
+  fade = { id, t0: performance.now(), dur: reduce ? 1 : 900 };
+  wake();
+}
+
+async function initGL() {
+  if (!gl) throw new Error('no webgl2');
+  prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+  gl.useProgram(prog);
+  for (const n of ['uRect', 'uRes', 'uLight', 'uAsp', 'uMix', 'uSweep', 'uLume', 'uTime', 'uInt', 'uExp', ...Object.keys(UNIT)])
+    U[n] = gl.getUniformLocation(prog, n);
+  Object.entries(UNIT).forEach(([n, u]) => gl.uniform1i(U[n], u));
+  gl.bindVertexArray(gl.createVertexArray());
+
+  const [nrm, dep, cutI, ao, emi] = await Promise.all(['normal', 'depth', 'cutout', 'ao', 'emissive'].map(k => loadImg(k + '.png')));
+  IMG.w = cutI.width; IMG.h = cutI.height;
+  mkTex(nrm, UNIT.tNrm); mkTex(dep, UNIT.tDep); mkTex(cutI, UNIT.tCut); mkTex(ao, UNIT.tAo); mkTex(emi, UNIT.tEmi);
+  const s = await loadSet(cur);
+  bindSet(s, 'A'); bindSet(s, 'B');
+  ready = true;
+  layout();
+  cv.classList.add('on');
+  setTimeout(() => $('poster').classList.add('off'), 700);
+  C.materials.forEach(m => m.id !== cur && setTimeout(() => loadSet(m.id), 1500));   // warm the cache
+}
+
+/* ---------- loop ---------- */
+let raf = 0, tPrev = performance.now(), sweepT0 = -1;
+const SWEEP = 4200, GAP = 2600, IDLE = 3000;
+function wake() { if (!raf && ready && !document.hidden) { tPrev = performance.now(); raf = requestAnimationFrame(frame); } }
+function frame(now) {
+  raf = 0;
+  const dt = Math.min(0.05, (now - tPrev) / 1000); tPrev = now;
+  const k = reduce ? 1 : 1 - Math.exp(-dt * (tilt ? 6 : 3.2));     // inertia
+  light.x += (light.tx - light.x) * k;
+  light.y += (light.ty - light.y) * k;
+  const moving = Math.abs(light.tx - light.x) + Math.abs(light.ty - light.y) > 0.0005;
+
+  // idle sweep
+  let sweep = -1;
+  if (!reduce && now - lastInput > IDLE) {
+    if (sweepT0 < 0) sweepT0 = now;
+    const p = ((now - sweepT0) % (SWEEP + GAP)) / SWEEP;
+    if (p <= 1) sweep = p * p * (3 - 2 * p) * 0.9 + p * 0.1;
+  } else sweepT0 = -1;
+
+  // material cross-fade
+  let mix = 0;
+  if (fade) {
+    mix = Math.min(1, (now - fade.t0) / fade.dur);
+    mix = mix * mix * (3 - 2 * mix);
+    if (mix >= 1) { cur = fade.id; bindSet(sets[cur], 'A'); mix = 0; fade = null; }
+  }
+
+  // lume: brighter as the light leaves the dial, slow breathing pulse
+  const dl = Math.hypot((light.x - 0.5) * IMG.w / IMG.h, light.y - 0.5);
+  const breath = reduce ? 0 : Math.sin(now / 1000 * 1.25) * 0.5 + 0.5;
+  const lume = (0.25 + 0.75 * Math.min(1, dl / 0.8)) * (0.78 + 0.22 * breath);
+
+  gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.uniform4f(U.uRect, rect.x * dpr, (H - rect.y - rect.h) * dpr, rect.w * dpr, rect.h * dpr);
+  gl.uniform2f(U.uRes, cv.width, cv.height);
+  gl.uniform3f(U.uLight, light.x, light.y, 0.42);
+  gl.uniform1f(U.uAsp, IMG.w / IMG.h);
+  gl.uniform1f(U.uMix, mix);
+  gl.uniform1f(U.uSweep, sweep);
+  gl.uniform1f(U.uLume, lume);
+  gl.uniform1f(U.uTime, now / 1000);
+  gl.uniform1f(U.uInt, 9.5);
+  gl.uniform1f(U.uExp, 1.08);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);                                  // the one draw call
+
+  // keep running while something animates; with reduced motion, only while the light settles
+  if (moving || fade || (!reduce)) raf = requestAnimationFrame(frame);
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) { cancelAnimationFrame(raf); raf = 0; } else wake(); });
+
+addEventListener('resize', layout);
+(document.fonts ? document.fonts.ready : Promise.resolve()).then(layout);
+layout();
+initGL().then(wake).catch(err => {
+  console.warn('WebGL unavailable, showing the still image.', err);   // poster (color.png) stays visible
+  cv.remove(); $('hint').textContent = '';
+});
+})();
+</script>
+</body>
+</html>

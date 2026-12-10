@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Pour · syrup over baklava</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;1,400&family=Jost:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{--ink:#f1e9dc;--mute:rgba(241,233,220,.66);--line:rgba(241,233,220,.16);--amber:#e0a04a;
+    --serif:'Cormorant Garamond',Georgia,serif;--sans:Jost,system-ui,sans-serif}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#0d0e10;color:var(--ink);font-family:var(--sans);overflow:hidden;-webkit-font-smoothing:antialiased}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+  .panel{position:fixed;right:20px;top:20px;width:260px;padding:20px 20px 18px;border-radius:18px;
+    background:rgba(16,15,14,.66);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line);
+    box-shadow:0 20px 60px rgba(0,0,0,.45)}
+  h1{font-family:var(--serif);font-weight:400;font-size:30px;line-height:1;margin-bottom:4px}
+  h1 em{color:var(--amber)}
+  .lead{font-size:12.5px;color:var(--mute);margin-bottom:16px;line-height:1.45}
+  .presets{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:18px}
+  .presets button{display:flex;flex-direction:column;align-items:center;gap:7px;background:none;border:0;color:var(--mute);
+    font:500 11px var(--sans);letter-spacing:.06em;text-transform:uppercase;cursor:pointer;padding:4px 0}
+  .presets i{width:34px;height:34px;border-radius:50%;background:var(--c);display:block;position:relative;
+    box-shadow:inset -4px -6px 10px rgba(0,0,0,.35),inset 4px 5px 8px rgba(255,255,255,.35),0 3px 10px rgba(0,0,0,.4)}
+  .presets i::after{content:"";position:absolute;inset:-5px;border-radius:50%;border:1px solid transparent;transition:border-color .25s}
+  .presets button[aria-pressed="true"]{color:var(--ink)}
+  .presets button[aria-pressed="true"] i::after{border-color:rgba(241,233,220,.75)}
+  label{display:block;font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin-bottom:14px}
+  label span{float:right;color:var(--ink)}
+  input[type=range]{width:100%;margin-top:8px;accent-color:var(--amber)}
+  .row{display:flex;gap:8px;margin-top:4px}
+  .row button{flex:1;padding:10px 0;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--ink);
+    font:500 11.5px var(--sans);letter-spacing:.1em;text-transform:uppercase;cursor:pointer}
+  .row button:hover{border-color:rgba(241,233,220,.45)}
+  button:focus-visible,input:focus-visible{outline:2px solid var(--amber);outline-offset:3px}
+  .hint{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);font-size:11px;letter-spacing:.26em;text-transform:uppercase;
+    color:rgba(241,233,220,.72);pointer-events:none;transition:opacity .8s;white-space:nowrap;text-shadow:0 1px 6px rgba(0,0,0,.8)}
+  .hint.gone{opacity:0}
+  .stat{font-size:10.5px;color:rgba(241,233,220,.5);margin-top:12px;letter-spacing:.06em}
+  .err{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);max-width:340px;text-align:center;font-size:14px;color:var(--mute);display:none}
+  @media (max-width:700px){
+    .panel{left:10px;right:10px;top:auto;bottom:10px;width:auto;padding:14px 16px 12px;border-radius:16px}
+    h1{font-size:22px}.lead{display:none}
+    .presets{margin-bottom:10px}.presets i{width:28px;height:28px}
+    label{margin-bottom:8px}
+    .hint{top:18px;bottom:auto}
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<aside class="panel" aria-label="Pour controls">
+  <h1>Pour the <em id="nm">syrup</em></h1>
+  <p class="lead">Click and hold on the plate to pour. It runs down the layers and pools in the cuts.</p>
+  <div class="presets" id="presets" role="group" aria-label="Liquid"></div>
+  <label>Pour rate <span id="rv"></span><input id="rate" type="range" min="0.2" max="3" step="0.05" value="1"></label>
+  <label>Viscosity <span id="vv"></span><input id="visc" type="range" min="0" max="1" step="0.01" value="0.15"></label>
+  <div class="row"><button id="reset" type="button">Reset</button><button id="idle" type="button" aria-pressed="true">Auto pour: on</button></div>
+  <div class="stat" id="stat"></div>
+</aside>
+<div class="hint" id="hint">Click &amp; hold to pour</div>
+<p class="err" id="err">This device can't run the liquid simulation (needs WebGL2 with float render targets).</p>
+
+<script>
+(() => {
+'use strict';
+/* ---------------- presets ---------------- */
+const PRESETS = {
+  syrup:     { label: 'Syrup',     swatch: 'radial-gradient(circle at 35% 30%,#ffe2a1,#e7a33f 55%,#9a5a12)', color: [0.93, 0.56, 0.13], visc: 0.12, gloss: 1.0,  opacity: 0.1, density: 34 },
+  chocolate: { label: 'Chocolate', swatch: 'radial-gradient(circle at 35% 30%,#8a5a3c,#3b1f12 55%,#1c0d06)', color: [0.2, 0.095, 0.05], visc: 0.78, gloss: 0.7,  opacity: 0.97, density: 210 },
+  caramel:   { label: 'Caramel',   swatch: 'radial-gradient(circle at 35% 30%,#f2b46a,#b0641f 55%,#5e2d08)', color: [0.72, 0.38, 0.11], visc: 0.55, gloss: 0.85, opacity: 0.72, density: 90 },
+  honey:     { label: 'Honey',     swatch: 'radial-gradient(circle at 35% 30%,#ffe08a,#e1a12a 55%,#8f5708)', color: [0.95, 0.66, 0.17], visc: 0.66, gloss: 0.95, opacity: 0.3,  density: 48 },
+};
+const $ = id => document.getElementById(id);
+const P = { preset: 'syrup', rate: 1, visc: 0.12, idle: true };
+const liq = { ...PRESETS.syrup, color: [...PRESETS.syrup.color] };     // shown values, eased between presets
+const pre = $('presets');
+Object.entries(PRESETS).forEach(([id, p]) => {
+  const b = document.createElement('button'); b.type = 'button'; b.dataset.id = id;
+  b.innerHTML = `<i style="--c:${p.swatch}"></i>${p.label}`;
+  b.addEventListener('click', () => choose(id));
+  pre.appendChild(b);
+});
+function choose(id) {
+  P.preset = id; P.visc = PRESETS[id].visc;
+  $('visc').value = P.visc; $('nm').textContent = PRESETS[id].label.toLowerCase();
+  [...pre.children].forEach(b => b.setAttribute('aria-pressed', b.dataset.id === id));
+  syncLabels();
+}
+function syncLabels() { $('rv').textContent = (+P.rate).toFixed(1) + '×'; $('vv').textContent = Math.round(P.visc * 100) + '%'; }
+$('rate').addEventListener('input', e => { P.rate = +e.target.value; syncLabels(); });
+$('visc').addEventListener('input', e => { P.visc = +e.target.value; syncLabels(); });
+$('idle').addEventListener('click', e => { P.idle = !P.idle; e.target.textContent = 'Auto pour: ' + (P.idle ? 'on' : 'off'); e.target.setAttribute('aria-pressed', P.idle); });
+choose('syrup');
+
+/* ---------------- GL setup ---------------- */
+const cv = $('c');
+const gl = cv.getContext('webgl2', { antialias: false, alpha: false, premultipliedAlpha: false });
+if (!gl || !gl.getExtension('EXT_color_buffer_float')) { $('err').style.display = 'block'; return; }
+const mobile = matchMedia('(pointer: coarse)').matches;
+const N = 512;                                   // simulation cells per side (image is square)
+const STEPS = mobile ? 3 : 4;                    // sub-steps per frame
+
+const VS = `#version 300 es
+void main(){ vec2 p = vec2(float((gl_VertexID<<1)&2), float(gl_VertexID&2)); gl_Position = vec4(p*2.-1., 0., 1.); }`;
+
+const COMMON = `#version 300 es
+precision highp float; precision highp sampler2D;
+uniform sampler2D tH; uniform float uHS, uLod; uniform int uN;
+float terr(ivec2 p){ vec2 uv = (vec2(p) + .5)/float(uN); return textureLod(tH, uv, uLod).r*uHS; }
+ivec2 cl(ivec2 p){ return clamp(p, ivec2(0), ivec2(uN - 1)); }
+`;
+
+// pass 1: outflow flux to the 4 neighbours (L, R, B, T), virtual-pipe shallow water
+const FS_FLUX = COMMON + `
+uniform sampler2D tD, tF; uniform float uC, uDamp, uFilm;
+out vec4 o;
+void main(){
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  float d = texelFetch(tD, p, 0).r;
+  float S = terr(p) + d;
+  ivec2 l = cl(p - ivec2(1,0)), r = cl(p + ivec2(1,0)), b = cl(p - ivec2(0,1)), t = cl(p + ivec2(0,1));
+  vec4 Sn = vec4(terr(l) + texelFetch(tD, l, 0).r, terr(r) + texelFetch(tD, r, 0).r,
+                 terr(b) + texelFetch(tD, b, 0).r, terr(t) + texelFetch(tD, t, 0).r);
+  vec4 f = max(vec4(0.), texelFetch(tF, p, 0)*uDamp + uC*(S - Sn));
+  f *= smoothstep(0., uFilm, d);                       // thick liquids leave a film that stops moving
+  if (p.x == 0) f.x = 0.; if (p.x == uN-1) f.y = 0.; if (p.y == 0) f.z = 0.; if (p.y == uN-1) f.w = 0.;
+  float s = f.x + f.y + f.z + f.w;
+  if (s > d && s > 0.) f *= d/s;                       // never move more than is there: volume is conserved
+  o = f;
+}`;
+
+// pass 2: depth from net flux, plus the pour source
+const FS_DEPTH = COMMON + `
+uniform sampler2D tD, tF; uniform vec4 uPour; uniform float uKeep;   // pour: x, y (cells), radius (cells), amount
+out vec4 o;
+void main(){
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  float d = texelFetch(tD, p, 0).r;
+  vec4 f = texelFetch(tF, p, 0);
+  float inflow = 0.;
+  if (p.x > 0)    inflow += texelFetch(tF, p - ivec2(1,0), 0).y;
+  if (p.x < uN-1) inflow += texelFetch(tF, p + ivec2(1,0), 0).x;
+  if (p.y > 0)    inflow += texelFetch(tF, p - ivec2(0,1), 0).w;
+  if (p.y < uN-1) inflow += texelFetch(tF, p + ivec2(0,1), 0).z;
+  d += inflow - (f.x + f.y + f.z + f.w);
+  if (uPour.w > 0.){
+    vec2 q = (vec2(p) + .5 - uPour.xy)/uPour.z;
+    float wall = step(terr(p), uHS*.97);               // never pour onto the rim wall / table
+    d += uPour.w*exp(-dot(q,q))*wall;
+  }
+  o = vec4(max(d*uKeep, 0.), 0., 0., 1.);
+}`;
+
+// render: food photo + liquid on top
+const FS_DRAW = `#version 300 es
+precision highp float; precision highp sampler2D;
+uniform sampler2D tCol, tH, tD;
+uniform vec4 uRect; uniform int uN; uniform float uHS, uTime;
+uniform vec3 uLiq; uniform float uOpac, uDens, uGloss;
+uniform vec3 uPourVis;                                  // uv x, y, strength
+out vec4 o;
+float dep(vec2 uv){                                     // manual bilinear (float textures may not filter)
+  vec2 x = uv*float(uN) - .5; ivec2 i = ivec2(floor(x)); vec2 f = fract(x); ivec2 m = ivec2(uN-1);
+  float a = texelFetch(tD, clamp(i, ivec2(0), m), 0).r, b = texelFetch(tD, clamp(i+ivec2(1,0), ivec2(0), m), 0).r;
+  float c = texelFetch(tD, clamp(i+ivec2(0,1), ivec2(0), m), 0).r, d = texelFetch(tD, clamp(i+ivec2(1,1), ivec2(0), m), 0).r;
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+float surf(vec2 uv){ return textureLod(tH, uv, 2.).r*uHS*.45 + dep(uv); }   // softened terrain: no pastry glitter
+void main(){
+  vec2 uv = (gl_FragCoord.xy - uRect.xy)/uRect.zw;
+  if (uv.x < 0. || uv.y < 0. || uv.x > 1. || uv.y > 1.) { o = vec4(.051,.055,.063,1.); return; }
+  vec3 base = texture(tCol, uv).rgb;
+  float d = dep(uv);
+  // smooth depth for the look (one cell wide blur)
+  float e = 1./float(uN);
+  float ds = (d*4. + dep(uv+vec2(e,0)) + dep(uv-vec2(e,0)) + dep(uv+vec2(0,e)) + dep(uv-vec2(0,e)))/8.;
+  float wet = smoothstep(.00025, .0016, ds);
+  if (wet <= 0.) { o = vec4(base, 1.); return; }
+
+  // liquid surface normal (surface = terrain + depth); the terrain part is softened so pastry grain doesn't speckle
+  float h = 1.6*e;
+  float sx = surf(uv+vec2(h,0)) - surf(uv-vec2(h,0));
+  float sy = surf(uv+vec2(0,h)) - surf(uv-vec2(0,h));
+  vec3 n = normalize(vec3(-sx, -sy, 2.*h*1.1));
+
+  // refraction of the food under the liquid
+  vec2 ruv = uv - n.xy*clamp(ds, 0., .03)*.9;
+  vec3 under = texture(tCol, ruv).rgb;
+
+  // Beer-Lambert tint + scattering body colour
+  vec3 absorb = (1. - uLiq)*uDens;
+  vec3 trans = exp(-absorb*ds);
+  vec3 L = normalize(vec3(-.42, .5, .76));
+  float diff = .55 + .45*max(dot(n, L), 0.);
+  vec3 body = uLiq*diff;
+  float thick = 1. - exp(-ds*uDens*(.55 + 2.4*uOpac*uOpac));     // opaque liquids cover even when thin
+  body *= mix(1.08, .82, smoothstep(.002, .02, ds));          // deeper pools read darker and richer
+  vec3 col = under*mix(vec3(1.), trans, .92);
+  col = mix(col, body, uOpac*thick);
+  // light passing through thin amber glows a little (subsurface)
+  col += uLiq*uLiq*(1. - uOpac)*thick*.18;
+
+  // gloss: key highlight + a soft window reflection
+  vec3 V = vec3(0., 0., 1.), H = normalize(L + V);
+  float fres = .04 + .96*pow(1. - n.z, 5.);
+  float spec = pow(max(dot(n, H), 0.), mix(40., 260., uGloss))*mix(.9, 2.4, uGloss);
+  vec3 R = reflect(-V, n);
+  float win = smoothstep(.10, .22, R.y)*smoothstep(.75, .32, R.y)*smoothstep(.55, .1, abs(R.x + .18));
+  float wide = pow(max(dot(n, H), 0.), 14.)*.12;
+  float soft = smoothstep(.17, .04, length(R.xy - vec2(-.11, .09)));          // softbox seen in the pool
+  float sheen = pow(max(dot(n, H), 0.), 6.)*.1;
+  float deep = smoothstep(.0012, .006, ds);
+  vec3 hl = vec3(1., .97, .9)*((spec + win*.45*uGloss + wide + fres*.2 + (soft*.2 + sheen)*uGloss)*deep);
+
+  // meniscus: thin rim at the liquid's edge catches light and darkens slightly just inside
+  float edge = wet*(1. - smoothstep(.0016, .0055, ds));
+  col *= 1. - edge*.22;
+  hl += vec3(1., .95, .85)*edge*.25*uGloss*smoothstep(.0, .0004, abs(sx)+abs(sy));
+
+  // the falling stream lands here: a bright, rippling blob
+  vec2 q = (uv - uPourVis.xy)*vec2(1.);
+  float pr = length(q);
+  float blob = uPourVis.z*smoothstep(.016, .006, pr);
+  float ring = uPourVis.z*smoothstep(.006, 0., abs(pr - .02 - .006*sin(uTime*9.)))*.35;
+  col = mix(col, body*1.1 + .08, blob*.7);
+  hl += vec3(1.)*(ring + blob*smoothstep(.012, .0, length(q - vec2(-.004, .005)))*.9);
+
+  vec3 outc = mix(base, col + hl*wet, wet);
+  o = vec4(outc, 1.);
+}`;
+
+function sh(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) + '\n' + src.split('\n').map((l, i) => (i + 1) + ' ' + l).join('\n')); return s; }
+const vs = sh(gl.VERTEX_SHADER, VS);
+function program(fs, names) {
+  const p = gl.createProgram(); gl.attachShader(p, vs); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  const u = {}; names.forEach(n => u[n] = gl.getUniformLocation(p, n)); return { p, u };
+}
+const pFlux = program(FS_FLUX, ['tH', 'uHS', 'uLod', 'uN', 'tD', 'tF', 'uC', 'uDamp', 'uFilm']);
+const pDepth = program(FS_DEPTH, ['tH', 'uHS', 'uLod', 'uN', 'tD', 'tF', 'uPour', 'uKeep']);
+const pDraw = program(FS_DRAW, ['tCol', 'tH', 'tD', 'uRect', 'uN', 'uHS', 'uTime', 'uLiq', 'uOpac', 'uDens', 'uGloss', 'uPourVis']);
+gl.bindVertexArray(gl.createVertexArray());
+
+function simTex(internal, format) {
+  const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, internal, N, N, 0, format, gl.FLOAT, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+  return { t, fb };
+}
+const D = [simTex(gl.R32F, gl.RED), simTex(gl.R32F, gl.RED)];
+const F = [simTex(gl.RGBA32F, gl.RGBA), simTex(gl.RGBA32F, gl.RGBA)];
+let di = 0, fi = 0;
+function clearSim() {
+  [...D, ...F].forEach(s => { gl.bindFramebuffer(gl.FRAMEBUFFER, s.fb); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); });
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+}
+clearSim();
+$('reset').addEventListener('click', clearSim);
+
+function imgTex(img, unit) {
+  const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return t;
+}
+const load = s => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = s; });
+
+/* ---------------- layout + input ---------------- */
+let rect = { x: 0, y: 0, s: 1 }, dpr = 1;
+function layout() {
+  dpr = Math.min(devicePixelRatio || 1, 2);
+  const W = innerWidth, H = innerHeight;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  const wide = W > 700;
+  const panelW = wide ? 300 : 0, panelH = wide ? 0 : 190;
+  const s = Math.min(W - panelW - 24, H - panelH - 24, 1400);      // contain, keep aspect
+  rect = { x: (W - panelW - s) / 2, y: (H - panelH - s) / 2, s };
+}
+addEventListener('resize', layout); layout();
+
+const pour = { on: false, x: 0.5, y: 0.5 }; let lastInput = -1e9;
+function toUV(e) { return { x: (e.clientX - rect.x) / rect.s, y: 1 - (e.clientY - rect.y) / rect.s }; }
+cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); Object.assign(pour, toUV(e), { on: true }); lastInput = performance.now(); $('hint').classList.add('gone'); });
+cv.addEventListener('pointermove', e => { if (pour.on) { Object.assign(pour, toUV(e)); lastInput = performance.now(); } });
+const stop = () => { pour.on = false; lastInput = performance.now(); };
+cv.addEventListener('pointerup', stop); cv.addEventListener('pointercancel', stop);
+
+/* ---------------- loop ---------------- */
+const HS = 0.085;                                       // terrain height in depth units
+const LOD = Math.log2(1024 / N);
+let t0 = performance.now(), frames = 0, fpsT = t0, fps = 0, stream = { x: 0.5, y: 0.74, a: 0 };
+
+function step(pourVec, keep) {
+  const visc = P.visc;
+  const damp = 0.995 - visc * 0.16;                       // momentum kept per step
+  const c = 0.22 - visc * 0.15;                           // how hard height differences push
+  const film = 0.0009 + visc * visc * 0.0045;             // below this depth it holds (surface tension / yield)
+  for (let i = 0; i < STEPS; i++) {
+    // flux
+    gl.useProgram(pFlux.p);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, F[1 - fi].fb); gl.viewport(0, 0, N, N);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, D[di].t);
+    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, F[fi].t);
+    gl.uniform1i(pFlux.u.tH, 1); gl.uniform1i(pFlux.u.tD, 2); gl.uniform1i(pFlux.u.tF, 3);
+    gl.uniform1f(pFlux.u.uHS, HS); gl.uniform1f(pFlux.u.uLod, LOD); gl.uniform1i(pFlux.u.uN, N);
+    gl.uniform1f(pFlux.u.uC, c); gl.uniform1f(pFlux.u.uDamp, damp); gl.uniform1f(pFlux.u.uFilm, film);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    fi = 1 - fi;
+    // depth
+    gl.useProgram(pDepth.p);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, D[1 - di].fb);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, D[di].t);
+    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, F[fi].t);
+    gl.uniform1i(pDepth.u.tH, 1); gl.uniform1i(pDepth.u.tD, 2); gl.uniform1i(pDepth.u.tF, 3);
+    gl.uniform1f(pDepth.u.uHS, HS); gl.uniform1f(pDepth.u.uLod, LOD); gl.uniform1i(pDepth.u.uN, N);
+    gl.uniform4f(pDepth.u.uPour, pourVec[0], pourVec[1], pourVec[2], pourVec[3]);
+    gl.uniform1f(pDepth.u.uKeep, keep);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    di = 1 - di;
+  }
+}
+
+function frame(now) {
+  const t = now / 1000;
+  // ease the look toward the chosen preset
+  const target = PRESETS[P.preset], k = 0.08;
+  for (let i = 0; i < 3; i++) liq.color[i] += (target.color[i] - liq.color[i]) * k;
+  for (const key of ['opacity', 'density', 'gloss']) liq[key] += (target[key] - liq[key]) * k;
+
+  // pour: user, or the idle stream from the top
+  let pv = [0, 0, 1, 0], vis = [0, 0, 0];
+  const idle = P.idle && !pour.on && now - lastInput > 3000;
+  stream.a += ((idle ? 1 : 0) - stream.a) * 0.05;
+  if (pour.on) {
+    pv = [pour.x * N, pour.y * N, 6, 0.0009 * P.rate]; vis = [pour.x, pour.y, 1];
+  } else if (stream.a > 0.02) {
+    stream.x = 0.5 + 0.2 * Math.sin(t * 0.21) + 0.03 * Math.sin(t * 0.9);
+    stream.y = 0.715 + 0.015 * Math.sin(t * 0.37);
+    pv = [stream.x * N, stream.y * N, 5, 0.00045 * P.rate * stream.a]; vis = [stream.x, stream.y, stream.a * 0.75];
+  }
+  // the pastry soaks a little up over time, a bit more in idle so the plate never overfills
+  const keep = idle ? 0.99985 : 0.99999;
+  step(pv, keep);
+
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, cv.width, cv.height);
+  gl.useProgram(pDraw.p);
+  gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, D[di].t);
+  gl.uniform1i(pDraw.u.tCol, 0); gl.uniform1i(pDraw.u.tH, 1); gl.uniform1i(pDraw.u.tD, 2);
+  gl.uniform4f(pDraw.u.uRect, rect.x * dpr, (innerHeight - rect.y - rect.s) * dpr, rect.s * dpr, rect.s * dpr);
+  gl.uniform1i(pDraw.u.uN, N); gl.uniform1f(pDraw.u.uHS, HS); gl.uniform1f(pDraw.u.uTime, t);
+  gl.uniform3fv(pDraw.u.uLiq, liq.color); gl.uniform1f(pDraw.u.uOpac, liq.opacity);
+  gl.uniform1f(pDraw.u.uDens, liq.density); gl.uniform1f(pDraw.u.uGloss, liq.gloss);
+  gl.uniform3f(pDraw.u.uPourVis, vis[0], vis[1], vis[2]);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+  frames++;
+  if (now - fpsT > 1000) { fps = frames * 1000 / (now - fpsT); frames = 0; fpsT = now; $('stat').textContent = `${N}×${N} cells · ${STEPS} steps/frame · ${fps.toFixed(0)} fps`; }
+  if (!document.hidden) requestAnimationFrame(frame);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) requestAnimationFrame(frame); });
+
+Promise.all([load('color.png'), load('height.png')]).then(([c, h]) => {
+  imgTex(c, 0); imgTex(h, 1);
+  requestAnimationFrame(frame);
+}).catch(err => { $('err').style.display = 'block'; console.error(err); });
+window.__sim = { pour, P, choose };                     // handy for testing
+})();
+</script>
+</body>
+</html>

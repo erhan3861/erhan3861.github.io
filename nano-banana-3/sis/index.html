@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Sis Oyunu · 2.5D Atmosfer</title>
+<style>
+  html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:system-ui,Segoe UI,sans-serif}
+  canvas{display:block;width:100vw;height:100vh;touch-action:none;cursor:none}
+  #panel{position:fixed;top:14px;right:14px;width:236px;max-height:calc(100vh - 28px);overflow:auto;padding:12px 14px 10px;border-radius:12px;
+    background:rgba(10,12,18,.74);backdrop-filter:blur(10px);color:#ddd;font-size:12px;
+    border:1px solid rgba(255,255,255,.08);user-select:none}
+  #panel h3{margin:10px 0 4px;font-size:11px;letter-spacing:.14em;color:#ffcf8a;font-weight:700}
+  #panel h3:first-child{margin-top:0}
+  #panel label{display:flex;justify-content:space-between;margin-top:6px}
+  #panel label span:last-child{color:#888;font-variant-numeric:tabular-nums}
+  #panel input[type=range]{width:100%;accent-color:#ffb560;margin:3px 0 0}
+  #panel input[type=color]{width:100%;height:24px;border:0;background:none;padding:0;margin-top:4px}
+  #panel .hide{float:right;cursor:pointer;color:#777;letter-spacing:0}
+  #toggle{position:fixed;top:14px;right:14px;display:none;background:rgba(10,12,18,.74);color:#ffcf8a;
+    border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:8px 12px;font-size:12px;cursor:pointer}
+  #err{position:fixed;inset:0;display:none;align-items:center;justify-content:center;color:#f88;font-size:14px;padding:30px;text-align:center}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="panel">
+  <h3>IŞIK <span class="hide" id="hide">✕</span></h3>
+  <label><span>Işık yüksekliği</span><span id="v_height"></span></label><input id="height" type="range" min="0.05" max="1.2" step="0.01" value="0.32">
+  <label><span>Işık şiddeti</span><span id="v_intensity"></span></label><input id="intensity" type="range" min="0" max="6" step="0.05" value="3.2">
+  <label><span>Ortam ışığı</span><span id="v_ambient"></span></label><input id="ambient" type="range" min="0" max="0.6" step="0.005" value="0.11">
+  <label><span>Parlaklık (shininess)</span><span id="v_shininess"></span></label><input id="shininess" type="range" min="4" max="256" step="1" value="48">
+  <label><span>Gölge gücü</span><span id="v_shadow"></span></label><input id="shadow" type="range" min="0" max="1" step="0.01" value="0.8">
+  <label><span>Işık rengi</span><span></span></label><input id="color" type="color" value="#ffb066">
+  <h3>ATMOSFER</h3>
+  <label><span>Sis</span><span id="v_fog"></span></label><input id="fog" type="range" min="0" max="1" step="0.01" value="0.55">
+  <label><span>Işık huzmesi</span><span id="v_shafts"></span></label><input id="shafts" type="range" min="0" max="1" step="0.01" value="0.5">
+  <label><span>Toz</span><span id="v_dust"></span></label><input id="dust" type="range" min="0" max="300" step="1" value="220">
+  <label><span>Yağmur</span><span id="v_rain"></span></label><input id="rain" type="range" min="0" max="1" step="0.01" value="0.6">
+  <label><span>Camda yağmur</span><span id="v_glass"></span></label><input id="glass" type="range" min="0" max="1" step="0.01" value="1">
+  <label><span>Lamba / bloom</span><span id="v_emis"></span></label><input id="emis" type="range" min="0" max="3" step="0.05" value="1.4">
+  <label><span>Islak zemin</span><span id="v_wet"></span></label><input id="wet" type="range" min="0" max="1" step="0.01" value="0.75">
+</div>
+<button id="toggle">AYARLAR ⚙</button>
+<div id="err"></div>
+
+<script id="vs" type="x-shader/x-vertex">#version 300 es
+in vec2 p;
+out vec2 vUv;
+uniform vec4 uRect;
+void main(){
+  vUv = p * 0.5 + 0.5;
+  gl_Position = vec4(mix(uRect.xy, uRect.zw, vUv), 0.0, 1.0);
+}
+</script>
+
+<!-- pass 1: soft shadows, image space, half resolution -->
+<script id="fsShadow" type="x-shader/x-fragment">#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 o;
+uniform sampler2D tDepth;
+uniform vec2 uLight;
+uniform float uHeight;
+const float DEPTH_SCALE = 0.35;
+float depthSoft(vec2 uv, float lod){ return textureLod(tDepth, uv, lod).r * DEPTH_SCALE; }
+void main(){
+  vec2 uv = vUv;
+  float h = textureLod(tDepth, uv, 1.0).r * DEPTH_SCALE;
+  const int STEPS = 24;
+  vec2 d2 = uLight - uv;
+  float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  float vis = 1.0;
+  for (int i = 1; i <= STEPS; i++) {
+    float t = (float(i) - jitter) / float(STEPS);
+    t = t * t * 0.6 + t * 0.4;
+    vec2 s = uv + d2 * t;
+    float rayH = mix(h, uHeight, t);
+    float occ = depthSoft(s, 1.0 + 3.0 * t) - rayH - 0.006;
+    vis = min(vis, 1.0 - smoothstep(0.0, 0.015 + 0.08 * t, occ));
+  }
+  o = vec4(vis, vis, vis, 1.0);
+}
+</script>
+
+<!-- pass 2: relighting + atmosphere -->
+<script id="fs" type="x-shader/x-fragment">#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 o;
+uniform sampler2D tColor, tAlbedo, tNormal, tDepth, tMetal, tShadow, tGlass, tEmis;
+uniform vec2  uShadowTexel;
+uniform vec2  uLight;
+uniform float uHeight, uIntensity, uAmbient, uShininess, uShadow;
+uniform vec3  uLightColor;
+uniform float uAspect, uTime;
+uniform float uFog, uShafts, uRain, uGlassRain, uEmis, uWet;
+
+const float DEPTH_SCALE = 0.35;
+const vec3  FOG = vec3(0.42, 0.50, 0.60);   // cool blue-gray
+
+vec3 toLin(vec3 c){ return pow(c, vec3(2.2)); }
+vec3 aces(vec3 x){
+  const float a=2.51, b=0.03, c=2.43, d=0.59, e=0.14;
+  return clamp((x*(a*x+b))/(x*(c*x+d)+e), 0.0, 1.0);
+}
+float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
+float hash1(float n){ return fract(sin(n) * 43758.5453); }
+float noise(vec2 p){
+  vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+  return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y);
+}
+float fbm(vec2 p){ float s=0.0, a=0.5; for(int i=0;i<4;i++){ s+=a*noise(p); p*=2.03; a*=0.5; } return s; }
+
+// lamps flicker on their own: each screen cell gets its own phase
+float flicker(vec2 uv){
+  vec2 cell = floor(uv * vec2(14.0, 9.0));
+  float ph = hash(cell) * 40.0;
+  float f = 0.93 + 0.05 * noise(vec2(uTime * 7.0 + ph, ph)) + 0.03 * sin(uTime * 23.0 + ph);
+  float dip = step(0.985, noise(vec2(uTime * 2.3 + ph * 3.0, 1.0)));   // rare short dips
+  return f - dip * 0.35;
+}
+
+// ---- rain streaks: one layer
+float rainLayer(vec2 uv, float scale, float speed, float len, float seed){
+  vec2 p = vec2(uv.x * uAspect, uv.y) * scale;
+  p.x += p.y * 0.06;                                     // slight wind slant
+  float colId = floor(p.x);
+  float r = hash(vec2(colId, seed));
+  float y = fract(p.y * 0.05 + uTime * speed * (0.8 + r * 0.5) + r * 13.0);
+  float x = fract(p.x) - 0.5 - (r - 0.5) * 0.6;
+  float line = smoothstep(0.06, 0.0, abs(x));
+  float streak = smoothstep(0.0, 0.01, y) * smoothstep(len, 0.0, y) * smoothstep(0.0, len * 0.6, y) * 1.6;
+  return line * streak * step(0.55, hash(vec2(colId, seed + 3.0)));
+}
+
+// ---- rain on glass: sliding drops + small static beads
+// returns xy = refraction normal, z = drop mask, w = cleared trail
+vec4 glassDrops(vec2 uv){
+  vec2 n = vec2(0.0); float m = 0.0, trail = 0.0;
+  // sliding drops
+  vec2 g = vec2(uv.x * uAspect, uv.y) * vec2(26.0, 9.0);
+  vec2 id = floor(g); vec2 f = fract(g);
+  float r = hash(id);
+  float t = fract(uTime * (0.12 + r * 0.18) + r);
+  float yPos = 1.0 - t;                                  // slides down the cell
+  vec2 c = vec2(0.5 + (r - 0.5) * 0.5 + 0.06 * sin(t * 18.0 + r * 9.0), yPos);
+  vec2 d = (f - c) * vec2(1.0, 26.0 / 9.0);
+  float rad = 0.16 + 0.08 * r;
+  float drop = smoothstep(rad, rad * 0.6, length(d)) * step(0.35, r);
+  n += d / rad * drop; m = max(m, drop);
+  trail = step(0.35, r) * smoothstep(0.09, 0.0, abs(f.x - c.x)) * step(c.y, f.y) * (1.0 - f.y + c.y) * 0.8;
+  // static beads
+  vec2 g2 = vec2(uv.x * uAspect, uv.y) * 70.0;
+  vec2 id2 = floor(g2); vec2 f2 = fract(g2) - 0.5;
+  float r2 = hash(id2 + 7.0);
+  vec2 o2 = (vec2(hash(id2 + 1.3), hash(id2 + 2.1)) - 0.5) * 0.5;
+  vec2 d2 = f2 - o2;
+  float rad2 = 0.12 + 0.14 * r2;
+  float bead = smoothstep(rad2, rad2 * 0.5, length(d2)) * step(0.55, r2);
+  bead *= 1.0 - step(0.5, trail);                        // sliding drops wipe beads away
+  n += d2 / rad2 * bead * 0.7; m = max(m, bead);
+  return vec4(n, m, trail);
+}
+
+void main(){
+  vec2 uv = vUv;
+  vec3 albedo = toLin(texture(tAlbedo, uv).rgb);
+  vec3 baked  = toLin(texture(tColor,  uv).rgb);
+  float metal = texture(tMetal, uv).r;
+  float glass = texture(tGlass, uv).r;
+  vec3 N = normalize((texture(tNormal, uv).rgb * 2.0 - 1.0) * vec3(-1.0, 1.0, 1.0));   // map's X is inverted
+  float depth = texture(tDepth, uv).r;
+
+  // ground: normals pointing up
+  float ground = smoothstep(0.45, 0.7, N.y) * (1.0 - glass);
+  float puddle = smoothstep(0.48, 0.62, fbm(uv * vec2(uAspect, 1.0) * vec2(5.0, 14.0)));
+  float wet = ground * uWet;
+
+  float h = depth * DEPTH_SCALE;
+  vec3 P  = vec3(uv.x * uAspect, uv.y, h);
+  vec3 LP = vec3(uLight.x * uAspect, uLight.y, uHeight);
+  vec3 Lv = LP - P;
+  float dist = length(Lv);
+  vec3 L = Lv / dist;
+  vec3 V = vec3(0.0, 0.0, 1.0);
+
+  // wet ground: flatter normals in puddles, much shinier
+  vec3 Nw = normalize(mix(N, vec3(0.0, 1.0, 0.25), puddle * wet * 0.6));
+  vec3 H = normalize(L + V);
+  float att = 1.0 / (1.0 + 26.0 * dist * dist);
+  att *= smoothstep(1.3, 0.0, dist);
+  float NdotL = max(dot(Nw, L), 0.0);
+
+  float vis = 0.0;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    float w = (x == 0 ? 2.0 : 1.0) * (y == 0 ? 2.0 : 1.0);
+    vis += texture(tShadow, uv + vec2(x, y) * uShadowTexel * 1.6).r * w;
+  }
+  vis = mix(1.0, vis / 16.0, uShadow);
+
+  float shin = mix(uShininess, uShininess * 3.0, wet);
+  float spec = pow(max(dot(Nw, H), 0.0), shin) * (shin + 8.0) / 25.0;
+  float specMask = max(metal, wet * (0.45 + 0.55 * puddle));
+  vec3 specCol = mix(vec3(0.04), mix(albedo * 1.4 + 0.1, vec3(0.9), wet), specMask);
+  float specK = mix(0.06, 1.0, specMask);
+
+  vec3 lightC = uLightColor * uIntensity;
+  vec3 diffuse = albedo * (1.0 - metal * 0.6) * (1.0 - wet * 0.35) * NdotL;
+  vec3 direct = (diffuse + specCol * spec * specK * NdotL) * lightC * att * vis;
+  vec3 amb = baked * uAmbient * 2.0 * vec3(0.8, 0.88, 1.05);
+  vec3 col = amb + direct + albedo * lightC * att * 0.05;
+
+  // ---- emissive + flicker + bloom
+  float fl = flicker(uv);
+  vec3 emis  = toLin(texture(tEmis, uv).rgb) * fl;
+  vec3 bloom = (toLin(textureLod(tEmis, uv, 3.5).rgb) * 0.55 +
+                toLin(textureLod(tEmis, uv, 5.5).rgb) * 0.45 +
+                toLin(textureLod(tEmis, uv, 7.0).rgb) * 0.12) * (0.9 + 0.1 * fl);
+  float bloomLum = dot(bloom, vec3(0.3, 0.5, 0.2));
+
+  // ---- puddle reflections: lamps smear into vertical streaks on wet stones
+  if (wet > 0.01) {
+    vec3 refl = vec3(0.0);
+    float rip = (noise(uv * vec2(90.0, 30.0) + vec2(0.0, uTime * 3.0)) - 0.5) * 0.004 * uRain;
+    for (int i = 1; i <= 10; i++) {
+      float k = float(i) / 10.0;
+      vec2 s = vec2(uv.x + rip * float(i), uv.y + k * 0.32);
+      refl += toLin(textureLod(tEmis, s, 3.0 + k * 2.0).rgb) * (1.0 - k) * (1.0 - k);
+    }
+    refl *= 0.6;
+    // the mouse light reflects too
+    float dx = (uv.x - uLight.x) * uAspect;
+    float above = smoothstep(0.0, 0.15, uLight.y - uv.y) * smoothstep(0.55, 0.0, uLight.y - uv.y);
+    refl += uLightColor * uIntensity * exp(-abs(dx) * 38.0) * above * 0.12;
+    col += refl * wet * (0.25 + 0.75 * puddle) * uEmis;
+  }
+
+  // ---- rain on glass: refracted, steamed view through the windows
+  if (glass > 0.01 && uGlassRain > 0.0) {
+    vec4 dr = glassDrops(uv);
+    float clear = max(dr.z, dr.w * 0.7);
+    float lod = mix(3.2, 0.0, clear);                              // steamed glass blurs
+    vec2 guv = uv + dr.xy * 0.012 * dr.z;                          // drops refract
+    vec3 behind = toLin(textureLod(tColor, guv, lod).rgb) * uAmbient * 2.0
+                + toLin(textureLod(tEmis,  guv, lod).rgb) * fl * uEmis;
+    behind = mix(behind, behind * 0.8 + FOG * 0.05, (1.0 - clear) * 0.5); // misty
+    // drop highlights from the lamps and the mouse light
+    vec3 dn = normalize(vec3(dr.xy, 1.0));
+    float hl = pow(max(dot(dn, normalize(vec3(uLight - uv, 0.3))), 0.0), 24.0) * dr.z;
+    behind += (lightC * att * 4.0 + bloom * 1.5) * hl;
+    col = mix(col, behind, glass * uGlassRain);
+    emis *= 1.0 - glass * uGlassRain;                               // already inside 'behind'
+  }
+
+  col += emis * uEmis + bloom * uEmis * 0.45;
+
+  // ---- depth fog, lit by the mouse light and the lamps
+  vec2 ld = (uv - uLight) * vec2(uAspect, 1.0);
+  float lightOnFog = 1.0 / (1.0 + 140.0 * dot(ld, ld));
+  vec3 fogCol = FOG * (0.035 + uAmbient * 0.3) + uLightColor * uIntensity * lightOnFog * 0.08 + bloom * 0.12;
+  float fogAmt = pow(1.0 - depth, 1.35) * uFog;
+  col = mix(col, fogCol, clamp(fogAmt, 0.0, 0.92));
+
+  // ---- light shafts: march toward the light through the shadow buffer
+  if (uShafts > 0.0) {
+    float sc = 0.0;
+    float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    for (int i = 0; i < 16; i++) {
+      float t = (float(i) + j) / 16.0;
+      vec2 s = mix(uv, uLight, t);
+      vec2 sd = (s - uLight) * vec2(uAspect, 1.0);
+      float a = 1.0 / (1.0 + 420.0 * dot(sd, sd));
+      sc += texture(tShadow, s).r * a;
+    }
+    sc /= 16.0;
+    col += uLightColor * uIntensity * sc * uShafts * (0.10 + uFog * 0.35);
+  }
+
+  // ---- rain streaks, brighter near light sources
+  if (uRain > 0.0) {
+    float r = rainLayer(uv, 110.0, 0.9, 0.30, 1.0) * 0.5
+            + rainLayer(uv, 70.0, 0.7, 0.26, 2.0) * 0.75
+            + rainLayer(uv, 40.0, 0.5, 0.22, 3.0) * 1.0;
+    float near = att * 10.0 * vis + bloomLum * 2.0 + 0.015;
+    col += r * uRain * (uLightColor * uIntensity * att * 2.5 * vis + bloom * 2.0 + FOG * 0.05) * min(near, 3.0) * 0.8;
+  }
+
+  // ---- light core glow
+  float g = length(ld);
+  col += uLightColor * uIntensity * (0.012 / (g * g * 22.0 / (0.6 + uHeight) + 0.06) * 0.35 + exp(-g * 70.0) * 0.7);
+
+  col = aces(col * 1.15);
+  col = pow(col, vec3(1.0 / 2.2));
+  vec2 q = vUv - 0.5;
+  col *= mix(0.55, 1.0, smoothstep(0.95, 0.25, length(q * vec2(uAspect * 0.8, 1.0))));
+  col += (hash(gl_FragCoord.xy + fract(uTime) * 100.0) - 0.5) * 0.014;
+  o = vec4(col, 1.0);
+}
+</script>
+
+<!-- pass 3: dust in the light -->
+<script id="vsDust" type="x-shader/x-vertex">#version 300 es
+in vec4 seed;               // x, y, depth, phase
+uniform vec4 uRect;
+uniform vec2 uLight;
+uniform float uTime, uAspect, uDpr;
+out float vA;
+void main(){
+  float t = uTime;
+  vec2 pos = seed.xy;
+  pos.x += sin(t * 0.21 + seed.w * 6.28) * 0.02 + t * 0.004 * (seed.w - 0.5);
+  pos.y += cos(t * 0.17 + seed.w * 9.1) * 0.015 - t * 0.003 * (0.5 + seed.z);
+  pos = fract(pos);
+  // slight parallax: near particles move against the light more than far ones
+  pos += (uLight - 0.5) * (seed.z - 0.5) * -0.04;
+  vec2 d = (pos - uLight) * vec2(uAspect, 1.0);
+  float r = length(d);
+  vA = smoothstep(0.26, 0.02, r) * (0.55 + 0.45 * sin(t * 1.7 + seed.w * 30.0));
+  vec2 uv01 = pos;
+  gl_Position = vec4(mix(uRect.xy, uRect.zw, uv01), 0.0, 1.0);
+  gl_PointSize = (1.2 + seed.z * 3.2) * uDpr;
+}
+</script>
+<script id="fsDust" type="x-shader/x-fragment">#version 300 es
+precision mediump float;
+in float vA;
+uniform vec3 uLightColor;
+uniform float uIntensity;
+out vec4 o;
+void main(){
+  vec2 c = gl_PointCoord - 0.5;
+  float a = smoothstep(0.5, 0.0, length(c)) * vA;
+  o = vec4(uLightColor * (0.35 + 0.12 * uIntensity) * a, 1.0);
+}
+</script>
+
+<script>
+(() => {
+const canvas = document.getElementById('c');
+const gl = canvas.getContext('webgl2', { antialias: false });
+const fail = m => { const e = document.getElementById('err'); e.textContent = m; e.style.display = 'flex'; throw new Error(m); };
+if (!gl) fail('WebGL2 desteklenmiyor.');
+
+function shader(type, src) {
+  const s = gl.createShader(type); gl.shaderSource(s, src.trim()); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) fail(gl.getShaderInfoLog(s));
+  return s;
+}
+function program(vsId, fsId, uniforms, attr) {
+  const pr = gl.createProgram();
+  gl.attachShader(pr, shader(gl.VERTEX_SHADER, document.getElementById(vsId).textContent));
+  gl.attachShader(pr, shader(gl.FRAGMENT_SHADER, document.getElementById(fsId).textContent));
+  gl.bindAttribLocation(pr, 0, attr);
+  gl.linkProgram(pr);
+  if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) fail(gl.getProgramInfoLog(pr));
+  const u = {};
+  for (const n of uniforms) u[n] = gl.getUniformLocation(pr, n);
+  return { pr, u };
+}
+const main = program('vs', 'fs', ['tColor','tAlbedo','tNormal','tDepth','tMetal','tShadow','tGlass','tEmis','uShadowTexel',
+  'uLight','uHeight','uIntensity','uAmbient','uShininess','uShadow','uLightColor','uAspect','uTime','uRect',
+  'uFog','uShafts','uRain','uGlassRain','uEmis','uWet'], 'p');
+const shad = program('vs', 'fsShadow', ['tDepth','uLight','uHeight','uRect'], 'p');
+const dust = program('vsDust', 'fsDust', ['uRect','uLight','uTime','uAspect','uDpr','uLightColor','uIntensity'], 'seed');
+const U = main.u;
+
+// full-screen quad
+const quadVao = gl.createVertexArray();
+gl.bindVertexArray(quadVao);
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0);
+gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+// dust particles
+const MAXP = 300;
+const seeds = new Float32Array(MAXP * 4);
+for (let i = 0; i < MAXP * 4; i++) seeds[i] = Math.random();
+const dustVao = gl.createVertexArray();
+gl.bindVertexArray(dustVao);
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER, seeds, gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0);
+gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
+gl.bindVertexArray(null);
+
+const names = ['color','albedo','normal','depth','metal','glass','emissive'];
+const units = { color:0, albedo:1, normal:2, depth:3, metal:4, glass:6, emissive:7 };   // 5 = shadow buffer
+let imgW = 4, imgH = 3;
+function loadTex(name) {
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => {
+      gl.activeTexture(gl.TEXTURE0 + units[name]);
+      gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      if (name === 'color') { imgW = img.naturalWidth; imgH = img.naturalHeight; }
+      res();
+    };
+    img.onerror = () => rej(name);
+    img.src = name + '.png';
+  });
+}
+
+let shadowFbo, shadowW = 1, shadowH = 1;
+function makeShadowBuffer() {
+  shadowW = Math.round(imgW / 2); shadowH = Math.round(imgH / 2);
+  const t = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE5);
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, shadowW, shadowH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  shadowFbo = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+}
+
+// ---- controls
+const ctl = {};
+const fmt = { height: 2, intensity: 2, ambient: 3, shininess: 0, shadow: 2, fog: 2, shafts: 2, dust: 0, rain: 2, glass: 2, emis: 2, wet: 2 };
+for (const id of Object.keys(fmt)) {
+  const el = document.getElementById(id), out = document.getElementById('v_' + id);
+  const upd = () => { ctl[id] = parseFloat(el.value); out.textContent = ctl[id].toFixed(fmt[id]); };
+  el.addEventListener('input', upd); upd();
+}
+const colorEl = document.getElementById('color');
+const hex2rgb = h => [1,3,5].map(i => parseInt(h.substr(i, 2), 16) / 255);
+ctl.color = hex2rgb(colorEl.value);
+colorEl.addEventListener('input', () => ctl.color = hex2rgb(colorEl.value));
+const panel = document.getElementById('panel'), toggle = document.getElementById('toggle');
+document.getElementById('hide').onclick = () => { panel.style.display = 'none'; toggle.style.display = 'block'; };
+toggle.onclick = () => { panel.style.display = 'block'; toggle.style.display = 'none'; };
+if (innerWidth < 700) { panel.style.display = 'none'; toggle.style.display = 'block'; }
+
+let rect = { x: 0, y: 0, w: 1, h: 1 }, dpr = 1;
+function resize() {
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.round(innerWidth * dpr);
+  canvas.height = Math.round(innerHeight * dpr);
+  const s = Math.min(innerWidth / imgW, innerHeight / imgH);
+  rect.w = imgW * s; rect.h = imgH * s;
+  rect.x = (innerWidth - rect.w) / 2; rect.y = (innerHeight - rect.h) / 2;
+}
+addEventListener('resize', resize);
+
+const target = { x: 0.45, y: 0.45 }, light = { x: 0.45, y: 0.45 };
+let lastMove = -1e9, idleFrom = null;
+function setPointer(cx, cy) {
+  target.x = (cx - rect.x) / rect.w;
+  target.y = 1 - (cy - rect.y) / rect.h;
+  lastMove = performance.now(); idleFrom = null;
+}
+canvas.addEventListener('pointermove', e => setPointer(e.clientX, e.clientY));
+canvas.addEventListener('pointerdown', e => setPointer(e.clientX, e.clientY));
+canvas.addEventListener('touchmove', e => { const t = e.touches[0]; setPointer(t.clientX, t.clientY); e.preventDefault(); }, { passive: false });
+
+function frame(now) {
+  const idle = now - lastMove > 3000;
+  let tx = target.x, ty = target.y;
+  if (idle) {
+    if (!idleFrom) idleFrom = now;
+    const t = (now - idleFrom) / 1000 * 0.32;
+    const ease = Math.min(1, (now - idleFrom) / 2500);
+    const fx = 0.5 + 0.34 * Math.sin(t), fy = 0.45 + 0.17 * Math.sin(2 * t);
+    tx = target.x + (fx - target.x) * ease;
+    ty = target.y + (fy - target.y) * ease;
+  }
+  const k = idle ? 0.04 : 0.22;
+  light.x += (tx - light.x) * k;
+  light.y += (ty - light.y) * k;
+  const time = (now / 1000) % 1000;
+
+  const x0 = rect.x / innerWidth * 2 - 1, x1 = (rect.x + rect.w) / innerWidth * 2 - 1;
+  const y1 = 1 - rect.y / innerHeight * 2, y0 = 1 - (rect.y + rect.h) / innerHeight * 2;
+
+  gl.bindVertexArray(quadVao);
+  gl.disable(gl.BLEND);
+  if (ctl.shadow > 0 || ctl.shafts > 0) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFbo);
+    gl.viewport(0, 0, shadowW, shadowH);
+    gl.useProgram(shad.pr);
+    gl.uniform4f(shad.u.uRect, -1, -1, 1, 1);
+    gl.uniform1i(shad.u.tDepth, units.depth);
+    gl.uniform2f(shad.u.uLight, light.x, light.y);
+    gl.uniform1f(shad.u.uHeight, ctl.height);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  gl.useProgram(main.pr);
+  gl.clearColor(0, 0, 0, 1);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.uniform4f(U.uRect, x0, y0, x1, y1);
+  gl.uniform2f(U.uLight, light.x, light.y);
+  gl.uniform1f(U.uHeight, ctl.height);
+  gl.uniform1f(U.uIntensity, ctl.intensity);
+  gl.uniform1f(U.uAmbient, ctl.ambient);
+  gl.uniform1f(U.uShininess, ctl.shininess);
+  gl.uniform1f(U.uShadow, ctl.shadow);
+  gl.uniform3fv(U.uLightColor, ctl.color);
+  gl.uniform1f(U.uAspect, imgW / imgH);
+  gl.uniform2f(U.uShadowTexel, 1 / shadowW, 1 / shadowH);
+  gl.uniform1f(U.uTime, time);
+  gl.uniform1f(U.uFog, ctl.fog);
+  gl.uniform1f(U.uShafts, ctl.shafts);
+  gl.uniform1f(U.uRain, ctl.rain);
+  gl.uniform1f(U.uGlassRain, ctl.glass);
+  gl.uniform1f(U.uEmis, ctl.emis);
+  gl.uniform1f(U.uWet, ctl.wet);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+  if (ctl.dust > 0) {
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.useProgram(dust.pr);
+    gl.bindVertexArray(dustVao);
+    gl.uniform4f(dust.u.uRect, x0, y0, x1, y1);
+    gl.uniform2f(dust.u.uLight, light.x, light.y);
+    gl.uniform1f(dust.u.uTime, time);
+    gl.uniform1f(dust.u.uAspect, imgW / imgH);
+    gl.uniform1f(dust.u.uDpr, dpr * (rect.w / 1200));
+    gl.uniform3fv(dust.u.uLightColor, ctl.color);
+    gl.uniform1f(dust.u.uIntensity, ctl.intensity);
+    gl.drawArrays(gl.POINTS, 0, Math.round(ctl.dust));
+    gl.disable(gl.BLEND);
+  }
+  requestAnimationFrame(frame);
+}
+
+Promise.all(names.map(loadTex)).then(() => {
+  gl.useProgram(main.pr);
+  gl.uniform1i(U.tColor, units.color); gl.uniform1i(U.tAlbedo, units.albedo);
+  gl.uniform1i(U.tNormal, units.normal); gl.uniform1i(U.tDepth, units.depth);
+  gl.uniform1i(U.tMetal, units.metal); gl.uniform1i(U.tGlass, units.glass);
+  gl.uniform1i(U.tEmis, units.emissive); gl.uniform1i(U.tShadow, 5);
+  makeShadowBuffer();
+  resize();
+  window.__ready = true;
+  requestAnimationFrame(frame);
+}).catch(n => fail(n + '.png yüklenemedi. Sayfayı yerel sunucudan açın: python -m http.server'));
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>İstanbul, şu an · Nano Banana 3 ile yaşayan sahne</title>
+<meta name="description" content="Tek bir Nano Banana 3 görselinden üretilen, İstanbul'un gerçek saatine ve havasına göre değişen 2.5D sahne.">
+<link rel="preload" href="assets/poster.webp" as="image">
+<style>
+  @font-face{font-family:M;src:url(fonts/montserrat.ttf);font-weight:100 900;font-display:swap}
+  @font-face{font-family:I;src:url(fonts/inter.ttf);font-weight:100 900;font-display:swap}
+  :root{--lime:#B6F23A;--navy:#0C1438;--ink:#e9ecf5}
+  *{box-sizing:border-box}
+  html,body{margin:0;background:#05070d;color:var(--ink);font-family:I,system-ui,sans-serif}
+  a{color:inherit}
+
+  /* ---------- hero ---------- */
+  .hero{position:relative;height:100vh;height:100svh;min-height:560px;overflow:hidden;background:#05070d}
+  .poster,#c{position:absolute;inset:0;width:100%;height:100%}
+  .poster{background:url(assets/poster.webp) 35% 50%/cover no-repeat;filter:brightness(.55) saturate(.9);transition:opacity 1.2s ease}
+  .poster.off{opacity:0}
+  #c{display:block;opacity:0;transition:opacity 1.2s ease;touch-action:pan-y;cursor:none}
+  #c.on{opacity:1}
+  .shade{position:absolute;inset:0;pointer-events:none;
+    background:linear-gradient(90deg,rgba(5,7,13,.78) 0,rgba(5,7,13,.45) 34%,rgba(5,7,13,0) 62%),
+               linear-gradient(0deg,rgba(5,7,13,.85) 0,rgba(5,7,13,0) 26%)}
+
+  .live{position:absolute;top:24px;left:clamp(20px,5vw,72px);display:flex;align-items:center;gap:10px;
+    padding:9px 16px 9px 12px;border-radius:40px;background:rgba(12,20,56,.55);backdrop-filter:blur(12px);
+    border:1px solid rgba(255,255,255,.12);font:600 14px/1 I;letter-spacing:.01em;z-index:3}
+  .live i{width:9px;height:9px;border-radius:50%;background:#ff4d4d;box-shadow:0 0 0 0 rgba(255,77,77,.7);animation:pulse 2s infinite}
+  .live b{font-weight:800;color:#fff}
+  .live .sep{opacity:.35}
+  @keyframes pulse{70%{box-shadow:0 0 0 10px rgba(255,77,77,0)}100%{box-shadow:0 0 0 0 rgba(255,77,77,0)}}
+
+  .copy{position:absolute;left:clamp(20px,5vw,72px);bottom:clamp(90px,14vh,150px);max-width:600px;z-index:3}
+  .tag{display:inline-block;font:800 13px/1 M;letter-spacing:.16em;color:var(--navy);background:var(--lime);
+    padding:8px 14px;border-radius:30px;margin-bottom:22px}
+  h1{margin:0;font:900 clamp(44px,7.2vw,104px)/.95 M;letter-spacing:-.03em;color:#fff;text-shadow:0 10px 40px rgba(0,0,0,.45)}
+  h1 em{font-style:normal;color:var(--lime)}
+  .lead{margin:22px 0 30px;font:500 clamp(16px,1.35vw,20px)/1.55 I;color:rgba(233,236,245,.86);max-width:500px}
+  .ctas{display:flex;gap:14px;flex-wrap:wrap}
+  .btn{display:inline-flex;align-items:center;gap:10px;padding:16px 26px;border-radius:40px;font:800 15px/1 M;
+    letter-spacing:.02em;text-decoration:none;cursor:pointer;border:0;transition:transform .2s,box-shadow .2s,background .2s}
+  .btn.primary{background:var(--lime);color:var(--navy);box-shadow:0 10px 40px rgba(182,242,58,.25)}
+  .btn.primary:hover{transform:translateY(-2px);box-shadow:0 14px 50px rgba(182,242,58,.4)}
+  .btn.ghost{background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.22);backdrop-filter:blur(10px)}
+  .btn.ghost:hover{background:rgba(255,255,255,.16)}
+
+  .hint{position:absolute;left:50%;bottom:28px;transform:translateX(-50%);font:600 13px/1 I;letter-spacing:.06em;
+    color:rgba(255,255,255,.7);z-index:3;transition:opacity .8s;pointer-events:none}
+  .hint.gone{opacity:0}
+
+  /* scene picker */
+  .picker-btn{position:absolute;right:clamp(16px,3vw,40px);bottom:24px;z-index:4}
+  .picker{position:absolute;right:clamp(16px,3vw,40px);bottom:86px;width:300px;padding:18px;border-radius:18px;z-index:4;
+    background:rgba(10,14,30,.78);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.1);
+    opacity:0;transform:translateY(10px);pointer-events:none;transition:.25s}
+  .picker.open{opacity:1;transform:none;pointer-events:auto}
+  .picker h4{margin:0 0 10px;font:800 11px/1 M;letter-spacing:.16em;color:var(--lime)}
+  .picker .row{display:flex;justify-content:space-between;font:600 13px I;margin:14px 0 6px}
+  .picker input[type=range]{width:100%;accent-color:var(--lime)}
+  .chips{display:flex;flex-wrap:wrap;gap:7px}
+  .chip{font:700 12px/1 I;padding:8px 11px;border-radius:20px;border:1px solid rgba(255,255,255,.18);
+    background:transparent;color:#dfe3ee;cursor:pointer}
+  .chip.on{background:var(--lime);color:var(--navy);border-color:var(--lime)}
+  .tilt{margin-top:12px;width:100%;display:none}
+
+  /* ---------- below the fold ---------- */
+  .how{position:relative;padding:clamp(70px,10vw,130px) clamp(20px,5vw,72px);
+    background:radial-gradient(circle at 80% 0,#141f5c 0,#0C1438 45%,#05070d 100%)}
+  .how h2{margin:0 0 14px;font:900 clamp(32px,4vw,56px)/1 M;letter-spacing:-.02em;color:#fff}
+  .how h2 em{font-style:normal;color:var(--lime)}
+  .how > p{max-width:620px;font:500 18px/1.6 I;color:rgba(233,236,245,.78);margin:0 0 50px}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px}
+  .card{padding:26px;border-radius:20px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)}
+  .card .n{font:900 40px/1 M;color:var(--lime)}
+  .card h3{margin:14px 0 8px;font:800 19px/1.2 M;color:#fff}
+  .card p{margin:0;font:500 15px/1.55 I;color:rgba(233,236,245,.72)}
+  footer{padding:40px clamp(20px,5vw,72px);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px;
+    background:#05070d;font:600 14px I;color:rgba(233,236,245,.55)}
+  footer b{font:800 18px M;color:#fff}footer b span{color:var(--lime)}
+
+  @media (max-width:700px){
+    .shade{background:linear-gradient(0deg,rgba(5,7,13,.92) 0,rgba(5,7,13,.55) 45%,rgba(5,7,13,.1) 75%)}
+    .copy{bottom:96px;right:20px}
+    .lead{margin:16px 0 22px}
+    .picker{left:16px;right:16px;width:auto}
+    .hint{display:none}
+    .live{font-size:12px}
+  }
+  @media (prefers-reduced-motion:reduce){ #c{display:none} .poster{filter:brightness(.7)} .live i{animation:none} }
+</style>
+</head>
+<body>
+
+<section class="hero" id="hero">
+  <div class="poster" id="poster"></div>
+  <canvas id="c" aria-label="İstanbul'da bir sokak; ışık, sis ve yağmur gerçek zamanlı çiziliyor"></canvas>
+  <div class="shade"></div>
+
+  <div class="live" id="live"><i></i><b>İstanbul</b><span class="sep">·</span><span id="liveTime">--:--</span><span class="sep">·</span><span id="liveWx">hava yükleniyor</span></div>
+
+  <div class="copy">
+    <span class="tag">NANO BANANA 3 · CANLI SAHNE</span>
+    <h1>İstanbul,<br><em>şu an.</em></h1>
+    <p class="lead">Bu sokak tek bir Nano Banana 3 görselinden üretildi. Saati ve havası İstanbul'la birlikte değişiyor; yağmur yağıyorsa burada da yağıyor. Işığı gezdirin, sahneye dokunun.</p>
+    <div class="ctas">
+      <a class="btn primary" href="#nasil">Nasıl yapıldı?</a>
+      <a class="btn ghost" href="https://www.youtube.com/@online.ai.dersim" target="_blank" rel="noopener">▶ YouTube dersi</a>
+    </div>
+  </div>
+
+  <div class="hint" id="hint">✦ ışığı gezdirin</div>
+
+  <button class="btn ghost picker-btn" id="pickerBtn">◐ Sahneyi değiştir</button>
+  <div class="picker" id="picker">
+    <h4>SAAT</h4>
+    <div class="row"><span id="hourLbl">Canlı</span><button class="chip on" id="liveBtn">Canlı</button></div>
+    <input type="range" id="hour" min="0" max="24" step="0.25" value="21">
+    <h4 style="margin-top:18px">HAVA</h4>
+    <div class="chips" id="wxChips">
+      <button class="chip on" data-wx="live">Canlı</button>
+      <button class="chip" data-wx="clear">Açık</button>
+      <button class="chip" data-wx="cloudy">Bulutlu</button>
+      <button class="chip" data-wx="rain">Yağmur</button>
+      <button class="chip" data-wx="storm">Fırtına</button>
+      <button class="chip" data-wx="fog">Sis</button>
+      <button class="chip" data-wx="snow">Kar</button>
+    </div>
+    <button class="btn ghost tilt" id="tiltBtn">📱 Telefon eğimini aç</button>
+  </div>
+</section>
+
+<section class="how" id="nasil">
+  <h2>Tek görsel, <em>yedi harita.</em></h2>
+  <p>Nano Banana 3'ten aynı kadrajın yedi farklı haritasını istedik. Tarayıcı bu haritaları her karede yeniden ışıklandırıyor; sis, yağmur ve lambalar canlı hesaplanıyor.</p>
+  <div class="cards">
+    <div class="card"><div class="n">7</div><h3>Harita</h3><p>Renk, albedo, normal, derinlik, metal, cam ve ışık yayan alanlar. Hepsi aynı kadraj, piksel piksel üst üste.</p></div>
+    <div class="card"><div class="n">24</div><h3>Saat</h3><p>Gündüz güneş, akşam alacakaranlık, gece lambalar. Sahne İstanbul saatini izliyor.</p></div>
+    <div class="card"><div class="n">∞</div><h3>Hava</h3><p>Açık, bulutlu, yağmur, sis, kar. Gerçek hava verisi her 15 dakikada bir sahneye işleniyor.</p></div>
+  </div>
+</section>
+
+<footer><b>online<span>.ai.</span>dersim</b><span>Sahne: Nano Banana 3 · Çizim: WebGL2 · Hava: Open-Meteo</span></footer>
+
+<!-- ============ shaders ============ -->
+<script id="vs" type="x-shader/x-vertex">#version 300 es
+in vec2 p;
+out vec2 vUv;
+uniform vec4 uRect;
+void main(){ vUv = p * 0.5 + 0.5; gl_Position = vec4(mix(uRect.xy, uRect.zw, vUv), 0.0, 1.0); }
+</script>
+
+<script id="fsShadow" type="x-shader/x-fragment">#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 o;
+uniform sampler2D tMask;
+uniform vec2 uLight;
+uniform float uHeight;
+const float DS = 0.35;
+float dSoft(vec2 uv, float lod){ return textureLod(tMask, uv, lod).r * DS; }
+void main(){
+  vec2 uv = vUv;
+  float h = dSoft(uv, 1.0);
+  vec2 d2 = uLight - uv;
+  float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  float vis = 1.0;
+  for (int i = 1; i <= 20; i++) {
+    float t = (float(i) - j) / 20.0;
+    t = t * t * 0.6 + t * 0.4;
+    vec2 s = uv + d2 * t;
+    float occ = dSoft(s, 1.0 + 3.0 * t) - mix(h, uHeight, t) - 0.006;
+    vis = min(vis, 1.0 - smoothstep(0.0, 0.015 + 0.08 * t, occ));
+  }
+  o = vec4(vis);
+}
+</script>
+
+<script id="fs" type="x-shader/x-fragment">#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 o;
+uniform sampler2D tColor, tAlbedo, tNormal, tMask, tEmis, tShadow;
+uniform vec2  uShadowTexel, uLight, uCam;
+uniform float uAspect, uTime, uFocus, uZoom;
+uniform float uHeight, uIntensity, uShininess, uShadow;
+uniform vec3  uLightColor, uFogColor, uSunTint;
+uniform float uDay, uDusk, uNight, uAmbient, uCloud;
+uniform float uFog, uShafts, uRain, uGlassRain, uEmis, uWet, uSnow, uWind, uFlash, uFade, uQuality;
+
+const float DS = 0.35;
+vec3 toLin(vec3 c){ return pow(c, vec3(2.2)); }
+vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14), 0.0, 1.0); }
+float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
+float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
+  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }
+float fbm(vec2 p){ float s=0.0,a=0.5; for(int i=0;i<4;i++){ s+=a*noise(p); p*=2.03; a*=0.5; } return s; }
+
+float flicker(vec2 uv){
+  vec2 cell = floor(uv * vec2(14.0, 9.0));
+  float ph = hash(cell) * 40.0;
+  float f = 0.93 + 0.05 * noise(vec2(uTime * 7.0 + ph, ph)) + 0.03 * sin(uTime * 23.0 + ph);
+  return f - step(0.985, noise(vec2(uTime * 2.3 + ph * 3.0, 1.0))) * 0.35;
+}
+
+// front-most surface for a screen pixel when the camera is shifted
+vec2 parallax(vec2 p){
+  if (dot(uCam, uCam) < 1e-10) return p;
+  float prevL = 1.0, prevDiff = -1.0;
+  const int LAYERS = 32;
+  for (int i = 0; i <= LAYERS; i++) {
+    float L = 1.0 - float(i) / float(LAYERS);
+    vec2 q = p - uCam * (L - uFocus);
+    float diff = textureLod(tMask, q, 0.0).r - L;
+    if (diff >= 0.0) {
+      float w = (i == 0) ? 1.0 : diff / (diff - prevDiff);
+      return p - uCam * (mix(L, prevL, w) - uFocus);
+    }
+    prevL = L; prevDiff = diff;
+  }
+  return p + uCam * uFocus;
+}
+
+float rainLayer(vec2 sp, float scale, float speed, float len, float seed){
+  vec2 p = vec2(sp.x * uAspect, sp.y) * scale;
+  p.x += p.y * (0.05 + uWind);
+  float col = floor(p.x), r = hash(vec2(col, seed));
+  float y = fract(p.y * 0.05 + uTime * speed * (0.8 + r * 0.5) + r * 13.0);
+  float x = fract(p.x) - 0.5 - (r - 0.5) * 0.6;
+  float streak = smoothstep(0.0, 0.01, y) * smoothstep(len, 0.0, y) * smoothstep(0.0, len * 0.6, y) * 1.6;
+  return smoothstep(0.06, 0.0, abs(x)) * streak * step(0.55, hash(vec2(col, seed + 3.0)));
+}
+
+vec4 glassDrops(vec2 uv){
+  vec2 n = vec2(0.0); float m = 0.0;
+  vec2 g = vec2(uv.x * uAspect, uv.y) * vec2(26.0, 9.0);
+  vec2 id = floor(g), f = fract(g);
+  float r = hash(id);
+  float t = fract(uTime * (0.12 + r * 0.18) + r);
+  vec2 c = vec2(0.5 + (r - 0.5) * 0.5 + 0.06 * sin(t * 18.0 + r * 9.0), 1.0 - t);
+  vec2 d = (f - c) * vec2(1.0, 26.0 / 9.0);
+  float rad = 0.16 + 0.08 * r;
+  float drop = smoothstep(rad, rad * 0.6, length(d)) * step(0.35, r);
+  n += d / rad * drop; m = max(m, drop);
+  float trail = step(0.35, r) * smoothstep(0.09, 0.0, abs(f.x - c.x)) * step(c.y, f.y) * (1.0 - f.y + c.y) * 0.8;
+  vec2 g2 = vec2(uv.x * uAspect, uv.y) * 70.0;
+  vec2 id2 = floor(g2), f2 = fract(g2) - 0.5;
+  float r2 = hash(id2 + 7.0);
+  vec2 d2 = f2 - (vec2(hash(id2 + 1.3), hash(id2 + 2.1)) - 0.5) * 0.5;
+  float rad2 = 0.12 + 0.14 * r2;
+  float bead = smoothstep(rad2, rad2 * 0.5, length(d2)) * step(0.55, r2) * (1.0 - step(0.5, trail));
+  n += d2 / rad2 * bead * 0.7; m = max(m, bead);
+  return vec4(n, m, trail);
+}
+
+void main(){
+  vec2 sp = vUv;                                     // screen-space (rain, glow)
+  vec2 uv = clamp(parallax((vUv - 0.5) / uZoom + 0.5), 0.0, 1.0);   // surface
+
+  vec3 albedo = toLin(texture(tAlbedo, uv).rgb);
+  vec3 baked  = toLin(texture(tColor,  uv).rgb);
+  vec3 mk = texture(tMask, uv).rgb;
+  float depth = mk.r, metal = mk.g, glass = mk.b;
+  vec3 N = normalize((texture(tNormal, uv).rgb * 2.0 - 1.0) * vec3(-1.0, 1.0, 1.0));
+
+  float up = smoothstep(0.45, 0.7, N.y);
+  float ground = up * (1.0 - glass);
+  float puddle = smoothstep(0.48, 0.62, fbm(uv * vec2(uAspect, 1.0) * vec2(5.0, 14.0)));
+  float wet = ground * uWet;
+
+  // ---- time of day: day uses albedo + a sun, dusk uses the baked render, night darkens it
+  vec3 sunDir = normalize(vec3(-0.45, 0.65, 0.6));
+  float sunL = 0.45 + 0.75 * max(dot(N, sunDir), 0.0) * (1.0 - uCloud * 0.7);
+  vec3 dayBase = albedo * uSunTint * sunL;
+  vec3 nightBase = baked * vec3(0.45, 0.52, 0.78) * 0.55;
+  vec3 base = dayBase * uDay + baked * uDusk + nightBase * uNight;
+  vec3 col = base * uAmbient;
+
+  // ---- moving light
+  vec3 P  = vec3(uv.x * uAspect, uv.y, depth * DS);
+  vec3 Lv = vec3(uLight.x * uAspect, uLight.y, uHeight) - P;
+  float dist = length(Lv);
+  vec3 L = Lv / dist;
+  vec3 V = normalize(vec3(-uCam * 6.0, 1.0));
+  vec3 Nw = normalize(mix(N, vec3(0.0, 1.0, 0.25), puddle * wet * 0.6));
+  vec3 H = normalize(L + V);
+  float att = 1.0 / (1.0 + 26.0 * dist * dist) * smoothstep(1.3, 0.0, dist);
+  float NdotL = max(dot(Nw, L), 0.0);
+  float vis = 0.0;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++)
+    vis += texture(tShadow, uv + vec2(x, y) * uShadowTexel * 1.6).r * (x == 0 ? 2.0 : 1.0) * (y == 0 ? 2.0 : 1.0);
+  vis = mix(1.0, vis / 16.0, uShadow);
+  float shin = mix(uShininess, uShininess * 3.0, wet);
+  float spec = pow(max(dot(Nw, H), 0.0), shin) * (shin + 8.0) / 25.0;
+  float specMask = max(metal, wet * (0.45 + 0.55 * puddle));
+  vec3 specCol = mix(vec3(0.04), mix(albedo * 1.4 + 0.1, vec3(0.9), wet), specMask);
+  vec3 lightC = uLightColor * uIntensity;
+  vec3 diffuse = albedo * (1.0 - metal * 0.6) * (1.0 - wet * 0.35) * NdotL;
+  col += (diffuse + specCol * spec * mix(0.06, 1.0, specMask) * NdotL) * lightC * att * vis;
+  col += albedo * lightC * att * 0.05;
+
+  // ---- lamps
+  float fl = flicker(uv);
+  vec3 emis = toLin(texture(tEmis, uv).rgb) * fl;
+  vec3 bloom = (toLin(textureLod(tEmis, uv, 3.0).rgb) * 0.55 + toLin(textureLod(tEmis, uv, 5.0).rgb) * 0.45 +
+                toLin(textureLod(tEmis, uv, 6.5).rgb) * 0.12) * (0.9 + 0.1 * fl) * uEmis;
+  float bloomLum = dot(bloom, vec3(0.3, 0.5, 0.2));
+
+  // ---- puddle reflections
+  if (wet > 0.01) {
+    vec3 refl = vec3(0.0);
+    float rip = (noise(uv * vec2(90.0, 30.0) + vec2(0.0, uTime * 3.0)) - 0.5) * 0.004 * uRain;
+    for (int i = 1; i <= 8; i++) {
+      float k = float(i) / 8.0;
+      refl += toLin(textureLod(tEmis, vec2(uv.x + rip * float(i), uv.y + k * 0.32), 3.0 + k * 2.0).rgb) * (1.0 - k) * (1.0 - k);
+    }
+    refl *= 0.7 * uEmis;
+    float dx = (uv.x - uLight.x) * uAspect;
+    refl += lightC * exp(-abs(dx) * 38.0) * smoothstep(0.0, 0.15, uLight.y - uv.y) * smoothstep(0.55, 0.0, uLight.y - uv.y) * 0.12;
+    refl += uSunTint * uDay * 0.08 * (1.0 - uCloud);                // sky sheen in daylight
+    col += refl * wet * (0.25 + 0.75 * puddle);
+  }
+
+  // ---- rain on glass
+  if (glass > 0.01 && uGlassRain > 0.001) {
+    vec4 dr = glassDrops(uv);
+    float clear = max(dr.z, dr.w * 0.7);
+    float lod = mix(3.2, 0.0, clear);
+    vec2 guv = uv + dr.xy * 0.012 * dr.z;
+    vec3 bTex = toLin(textureLod(tColor, guv, lod).rgb);
+    vec3 behind = (toLin(textureLod(tAlbedo, guv, lod).rgb) * uSunTint * uDay + bTex * uDusk + bTex * 0.5 * uNight) * uAmbient
+                + toLin(textureLod(tEmis, guv, lod).rgb) * fl * uEmis;
+    behind = mix(behind, behind * 0.8 + uFogColor * 0.08, (1.0 - clear) * 0.5);
+    vec3 dn = normalize(vec3(dr.xy, 1.0));
+    behind += (lightC * att * 4.0 + bloom * 1.5) * pow(max(dot(dn, normalize(vec3(uLight - uv, 0.3))), 0.0), 24.0) * dr.z;
+    col = mix(col, behind, glass * uGlassRain);
+    emis *= 1.0 - glass * uGlassRain;
+  }
+  col += emis * uEmis + bloom * 0.45;
+
+  // ---- snow settles on upward faces
+  if (uSnow > 0.001) {
+    float cover = up * uSnow * smoothstep(0.3, 0.6, fbm(uv * vec2(uAspect, 1.0) * 40.0) + uSnow * 0.3);
+    vec3 snowCol = vec3(0.82, 0.86, 0.93) * (uAmbient * (0.35 + uDay * 0.9) + 0.02) + lightC * att * 0.6 * vis + bloom * 0.4;
+    col = mix(col, snowCol, cover * 0.85);
+  }
+
+  // ---- fog
+  vec2 ld = (uv - uLight) * vec2(uAspect, 1.0);
+  float lightOnFog = 1.0 / (1.0 + 140.0 * dot(ld, ld));
+  vec3 fogCol = uFogColor + lightC * lightOnFog * 0.08 + bloom * 0.12;
+  col = mix(col, fogCol, clamp(pow(1.0 - depth, 1.35) * uFog, 0.0, 0.92));
+
+  // ---- light shafts
+  if (uShafts > 0.001 && uQuality > 0.5) {
+    float sc = 0.0;
+    float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    for (int i = 0; i < 14; i++) {
+      vec2 s = mix(uv, uLight, (float(i) + j) / 14.0);
+      vec2 sd = (s - uLight) * vec2(uAspect, 1.0);
+      sc += texture(tShadow, s).r / (1.0 + 420.0 * dot(sd, sd));
+    }
+    col += lightC * sc / 14.0 * uShafts * (0.10 + uFog * 0.35);
+  }
+
+  // ---- rain streaks
+  if (uRain > 0.001) {
+    float r = rainLayer(sp, 70.0, 0.7, 0.26, 2.0) * 0.75 + rainLayer(sp, 40.0, 0.5, 0.22, 3.0);
+    if (uQuality > 0.5) r += rainLayer(sp, 110.0, 0.9, 0.30, 1.0) * 0.5;
+    float near = att * 10.0 * vis + bloomLum * 2.0 + 0.015 + uDay * 0.25;
+    col += r * uRain * (lightC * att * 2.5 * vis + bloom * 2.0 + uFogColor * 0.6 + uSunTint * uDay * 0.05) * min(near, 3.0) * 0.8;
+  }
+
+  // ---- lightning
+  col += uFlash * (base * 1.4 + vec3(0.25, 0.3, 0.4) * (1.0 - depth));
+
+  // ---- light core
+  vec2 lsp = (uLight + uCam * (uHeight / DS - uFocus) - 0.5) * uZoom + 0.5;
+  vec2 gd = (sp - lsp) * vec2(uAspect, 1.0);
+  float g = length(gd);
+  col += lightC * (0.012 / (g * g * 22.0 / (0.6 + uHeight) + 0.06) * 0.35 + exp(-g * 70.0) * 0.7);
+
+  col = aces(col * 1.15);
+  col = pow(col, vec3(1.0 / 2.2));
+  col *= mix(0.6, 1.0, smoothstep(0.95, 0.25, length((sp - 0.5) * vec2(uAspect * 0.8, 1.0))));
+  col *= 1.0 - uFade;
+  col += (hash(gl_FragCoord.xy + fract(uTime) * 100.0) - 0.5) * 0.014;
+  o = vec4(col, 1.0);
+}
+</script>
+
+<!-- dust in the light / snow everywhere -->
+<script id="vsDust" type="x-shader/x-vertex">#version 300 es
+in vec4 seed;
+uniform vec4 uRect;
+uniform vec2 uLight, uCam;
+uniform float uTime, uAspect, uPx, uSnow, uWind, uZoom;
+out float vA;
+out float vSnow;
+void main(){
+  float t = uTime;
+  vec2 pos = seed.xy;
+  if (uSnow > 0.5) {
+    pos.y -= t * (0.025 + 0.04 * seed.z);
+    pos.x += sin(t * 0.7 + seed.w * 6.28) * 0.012 + t * (uWind * 0.08 + 0.004 * (seed.w - 0.5));
+    pos = fract(pos);
+    vA = 0.55 + 0.45 * seed.z;
+  } else {
+    pos.x += sin(t * 0.21 + seed.w * 6.28) * 0.02 + t * 0.004 * (seed.w - 0.5);
+    pos.y += cos(t * 0.17 + seed.w * 9.1) * 0.015 - t * 0.003 * (0.5 + seed.z);
+    pos = fract(pos);
+    vec2 d = (pos - uLight) * vec2(uAspect, 1.0);
+    vA = smoothstep(0.26, 0.02, length(d)) * (0.55 + 0.45 * sin(t * 1.7 + seed.w * 30.0));
+  }
+  pos += uCam * (seed.z - 0.3) * 1.5;                         // parallax with depth
+  pos = (pos - 0.5) * uZoom + 0.5;
+  vSnow = uSnow;
+  gl_Position = vec4(mix(uRect.xy, uRect.zw, pos), 0.0, 1.0);
+  gl_PointSize = (uSnow > 0.5 ? (2.0 + seed.z * 5.5) : (1.2 + seed.z * 3.2)) * uPx;
+}
+</script>
+<script id="fsDust" type="x-shader/x-fragment">#version 300 es
+precision mediump float;
+in float vA;
+in float vSnow;
+uniform vec3 uLightColor, uFogColor;
+uniform float uIntensity, uFade;
+out vec4 o;
+void main(){
+  float a = smoothstep(0.5, 0.0, length(gl_PointCoord - 0.5)) * vA * (1.0 - uFade);
+  vec3 c = vSnow > 0.5 ? (vec3(0.85, 0.9, 1.0) * 0.35 + uFogColor * 1.5) : uLightColor * (0.35 + 0.12 * uIntensity);
+  o = vec4(c * a, 1.0);
+}
+</script>
+
+<script>
+(() => {
+// ============ settings ============
+const LAT = 41.0287, LON = 28.9490;          // Balat, İstanbul
+const TZ = 'Europe/Istanbul';
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const mobile = matchMedia('(pointer:coarse)').matches || innerWidth < 700;
+
+// ============ live clock + weather ============
+const WX = {
+  clear:  { label: 'Açık',     rain: 0,    fog: 0.18, wet: 0.08, cloud: 0.0, snow: 0, wind: 0 },
+  cloudy: { label: 'Bulutlu',  rain: 0,    fog: 0.32, wet: 0.15, cloud: 0.8, snow: 0, wind: 0 },
+  fog:    { label: 'Sisli',    rain: 0,    fog: 0.8,  wet: 0.35, cloud: 0.7, snow: 0, wind: 0 },
+  drizzle:{ label: 'Çiseliyor',rain: 0.3,  fog: 0.5,  wet: 0.65, cloud: 0.9, snow: 0, wind: 0 },
+  rain:   { label: 'Yağmurlu', rain: 0.65, fog: 0.55, wet: 0.8,  cloud: 0.95,snow: 0, wind: 0.02 },
+  storm:  { label: 'Fırtına',  rain: 1.0,  fog: 0.45, wet: 0.95, cloud: 1.0, snow: 0, wind: 0.12, storm: true },
+  snow:   { label: 'Karlı',    rain: 0,    fog: 0.5,  wet: 0.2,  cloud: 0.85,snow: 1, wind: 0.02 },
+};
+function codeToWx(c){
+  if (c === 0 || c === 1) return 'clear';
+  if (c === 2 || c === 3) return 'cloudy';
+  if (c === 45 || c === 48) return 'fog';
+  if (c >= 51 && c <= 57) return 'drizzle';
+  if ((c >= 61 && c <= 67) || (c >= 80 && c <= 82)) return 'rain';
+  if ((c >= 71 && c <= 77) || c === 85 || c === 86) return 'snow';
+  if (c >= 95) return 'storm';
+  return 'cloudy';
+}
+const live = { wx: 'rain', temp: null, wind: 0, sunrise: 7.3, sunset: 16.7, ok: false };
+const mode = { hour: null, wx: 'live' };     // null / 'live' = follow İstanbul
+
+function istHour(){
+  const s = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
+  const [h, m] = s.split(':').map(Number);
+  return { h: h + m / 60, text: s };
+}
+async function fetchWeather(){
+  try {
+    const u = `https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}` +
+      `&current=temperature_2m,weather_code,precipitation,wind_speed_10m&daily=sunrise,sunset&timezone=${encodeURIComponent(TZ)}&forecast_days=1`;
+    const r = await fetch(u); const j = await r.json();
+    live.wx = codeToWx(j.current.weather_code);
+    live.temp = Math.round(j.current.temperature_2m);
+    live.wind = j.current.wind_speed_10m || 0;
+    live.precip = j.current.precipitation || 0;
+    const hh = t => { const d = t.split('T')[1].split(':'); return +d[0] + d[1] / 60; };
+    live.sunrise = hh(j.daily.sunrise[0]); live.sunset = hh(j.daily.sunset[0]);
+    live.ok = true;
+  } catch (e) { live.ok = false; }
+  updateLabel();
+}
+const $ = id => document.getElementById(id);
+function updateLabel(){
+  const wxKey = mode.wx === 'live' ? live.wx : mode.wx;
+  const timeText = mode.hour == null ? istHour().text : fmtHour(mode.hour);
+  $('liveTime').textContent = timeText;
+  let w = WX[wxKey].label;
+  if (mode.wx === 'live' && live.temp != null) w += ` ${live.temp}°`;
+  if (mode.wx === 'live' && !live.ok) w += ' (örnek)';
+  $('liveWx').textContent = w;
+  $('live').querySelector('i').style.background = (mode.hour == null && mode.wx === 'live') ? '#ff4d4d' : '#888';
+}
+const fmtHour = h => String(Math.floor(h) % 24).padStart(2, '0') + ':' + String(Math.round((h % 1) * 60)).padStart(2, '0');
+fetchWeather(); setInterval(fetchWeather, 15 * 60 * 1000); setInterval(updateLabel, 20000);
+
+// day / dusk / night weights from the hour and today's sunrise/sunset
+function dayWeights(h){
+  const sr = live.sunrise, ss = live.sunset;
+  const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const day = sm(sr - 0.2, sr + 1.0, h) * (1 - sm(ss - 1.0, ss + 0.1, h));
+  const duskE = Math.exp(-Math.pow((h - (ss + 0.35)) / 0.9, 2));
+  const duskM = Math.exp(-Math.pow((h - (sr - 0.15)) / 0.7, 2)) * 0.8;
+  const dusk = Math.max(duskE, duskM) * (1 - day * 0.6);
+  const night = Math.max(0, 1 - day - dusk);
+  const s = day + dusk + night;
+  return { day: day / s, dusk: dusk / s, night: night / s, morning: h < 12 };
+}
+
+// ============ UI ============
+const picker = $('picker');
+$('pickerBtn').onclick = () => picker.classList.toggle('open');
+$('hour').addEventListener('input', e => { mode.hour = +e.target.value; $('liveBtn').classList.remove('on'); $('hourLbl').textContent = fmtHour(mode.hour); updateLabel(); });
+$('liveBtn').onclick = () => { mode.hour = null; $('liveBtn').classList.add('on'); $('hourLbl').textContent = 'Canlı'; updateLabel(); };
+$('wxChips').addEventListener('click', e => {
+  const b = e.target.closest('.chip'); if (!b) return;
+  mode.wx = b.dataset.wx;
+  [...$('wxChips').children].forEach(c => c.classList.toggle('on', c === b));
+  updateLabel();
+});
+$('hour').value = istHour().h.toFixed(2);
+
+if (reduce) { updateLabel(); return; }
+
+// ============ WebGL ============
+const canvas = $('c');
+const gl = canvas.getContext('webgl2', { antialias: false, powerPreference: 'high-performance' });
+if (!gl) return;                                       // poster stays
+function shader(type, src){ const s = gl.createShader(type); gl.shaderSource(s, src.trim()); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
+function program(vsId, fsId, uniforms, attr){
+  const pr = gl.createProgram();
+  gl.attachShader(pr, shader(gl.VERTEX_SHADER, $(vsId).textContent));
+  gl.attachShader(pr, shader(gl.FRAGMENT_SHADER, $(fsId).textContent));
+  gl.bindAttribLocation(pr, 0, attr); gl.linkProgram(pr);
+  if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
+  const u = {}; for (const n of uniforms) u[n] = gl.getUniformLocation(pr, n); return { pr, u };
+}
+const MAIN_U = ['tColor','tAlbedo','tNormal','tMask','tEmis','tShadow','uShadowTexel','uLight','uCam','uAspect','uTime','uFocus','uZoom',
+  'uHeight','uIntensity','uShininess','uShadow','uLightColor','uFogColor','uSunTint','uDay','uDusk','uNight','uAmbient','uCloud',
+  'uFog','uShafts','uRain','uGlassRain','uEmis','uWet','uSnow','uWind','uFlash','uFade','uQuality','uRect'];
+let main, shad, dust;
+try {
+  main = program('vs', 'fs', MAIN_U, 'p');
+  shad = program('vs', 'fsShadow', ['tMask','uLight','uHeight','uRect'], 'p');
+  dust = program('vsDust', 'fsDust', ['uRect','uLight','uCam','uTime','uAspect','uPx','uSnow','uWind','uZoom','uLightColor','uFogColor','uIntensity','uFade'], 'seed');
+} catch (e) { console.warn(e); return; }
+
+const quad = gl.createVertexArray(); gl.bindVertexArray(quad);
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+const NP = mobile ? 160 : 300;
+const seeds = new Float32Array(NP * 4); for (let i = 0; i < seeds.length; i++) seeds[i] = Math.random();
+const dustVao = gl.createVertexArray(); gl.bindVertexArray(dustVao);
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, seeds, gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
+gl.bindVertexArray(null);
+
+const TEX = { color: 0, albedo: 1, normal: 2, masks: 3, emissive: 4 };   // 5 = shadow buffer
+let imgW = 1600, imgH = 1200;
+const loadTex = name => new Promise((res, rej) => {
+  const img = new Image(); img.decoding = 'async';
+  img.onload = () => {
+    gl.activeTexture(gl.TEXTURE0 + TEX[name]);
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    if (name === 'color') { imgW = img.naturalWidth; imgH = img.naturalHeight; }
+    res();
+  };
+  img.onerror = () => rej(name);
+  img.src = 'assets/' + name + '.webp';
+});
+
+let shadowFbo, shW, shH;
+function makeShadow(){
+  shW = Math.round(imgW / (mobile ? 3 : 2)); shH = Math.round(imgH / (mobile ? 3 : 2));
+  const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, shW, shH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  shadowFbo = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+}
+
+// ---- layout: cover the hero, keep the lit shop in view
+const hero = $('hero');
+let rect = { x: 0, y: 0, w: 1, h: 1 }, dpr = 1, VW = 1, VH = 1;
+const FOCAL_X = 0.36;
+function resize(){
+  VW = hero.clientWidth; VH = hero.clientHeight;
+  dpr = Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 2);
+  canvas.width = Math.round(VW * dpr); canvas.height = Math.round(VH * dpr);
+  const s = Math.max(VW / imgW, VH / imgH);
+  rect.w = imgW * s; rect.h = imgH * s;
+  rect.x = Math.min(0, Math.max(VW - rect.w, VW * 0.5 - rect.w * FOCAL_X));
+  rect.y = (VH - rect.h) / 2;
+}
+addEventListener('resize', resize);
+
+// ---- input
+const ZOOM = 1.06;
+const target = { x: 0.42, y: 0.48 }, light = { x: 0.2, y: 0.8 };
+const camT = { x: 0, y: 0 }, cam = { x: 0, y: 0 };
+let lastMove = -1e9, idleFrom = null, tiltOn = false, moved = false;
+function setPointer(cx, cy){
+  const r = canvas.getBoundingClientRect();
+  const sx = (cx - r.left - rect.x) / rect.w, sy = 1 - (cy - r.top - rect.y) / rect.h;
+  target.x = (sx - 0.5) / ZOOM + 0.5; target.y = (sy - 0.5) / ZOOM + 0.5;
+  if (!tiltOn) { camT.x = ((cx - r.left) / VW - 0.5) * 2; camT.y = (0.5 - (cy - r.top) / VH) * 2; }
+  lastMove = performance.now(); idleFrom = null;
+  if (!moved) { moved = true; $('hint').classList.add('gone'); }
+}
+canvas.addEventListener('pointermove', e => setPointer(e.clientX, e.clientY));
+canvas.addEventListener('pointerdown', e => setPointer(e.clientX, e.clientY));
+
+let tilt0 = null;
+function onTilt(e){
+  if (e.beta == null) return;
+  if (!tilt0) tilt0 = { b: e.beta, g: e.gamma };
+  camT.x = Math.max(-1, Math.min(1, (e.gamma - tilt0.g) / 18));
+  camT.y = Math.max(-1, Math.min(1, -(e.beta - tilt0.b) / 18));
+  tiltOn = true;
+}
+if (mobile && 'DeviceOrientationEvent' in window) {
+  if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+    $('tiltBtn').style.display = 'flex';
+    $('tiltBtn').onclick = () => DeviceOrientationEvent.requestPermission().then(r => {
+      if (r === 'granted') { addEventListener('deviceorientation', onTilt); $('tiltBtn').style.display = 'none'; }
+    }).catch(() => {});
+  } else addEventListener('deviceorientation', onTilt);
+}
+
+// ---- pause when the hero is off screen or the tab is hidden
+let visible = true;
+new IntersectionObserver(es => { visible = es[0].isIntersecting; if (visible) kick(); }, { threshold: 0 }).observe(hero);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) kick(); });
+
+// ---- scene state: everything eases toward its target
+const S = { day: 0, dusk: 0, night: 1, amb: 0.1, emis: 0, intensity: 3, height: 0.32, fog: 0.5, rain: 0, wet: 0.5, glass: 0,
+            cloud: 0.8, snow: 0, wind: 0, shafts: 0.5, flash: 0, sun: [1, 0.95, 0.85], fogC: [0.02, 0.025, 0.035], lc: [1, 0.69, 0.4] };
+const T = JSON.parse(JSON.stringify(S));
+function targets(){
+  const h = mode.hour == null ? istHour().h : mode.hour;
+  const w = dayWeights(h);
+  const wx = WX[mode.wx === 'live' ? live.wx : mode.wx];
+  T.day = w.day; T.dusk = w.dusk; T.night = w.night;
+  const dim = 1 - wx.cloud * 0.35;
+  T.amb = (0.95 * w.day * dim + 0.13 * w.dusk + 0.16 * w.night);
+  T.emis = 1.5 * w.night + 1.1 * w.dusk + 0.05 * w.day;
+  T.intensity = 3.4 * (w.night + w.dusk * 0.9) + 1.1 * w.day;
+  T.lc = w.day > 0.5 ? [1, 0.93, 0.8] : [1, 0.69, 0.4];
+  T.fog = wx.fog + (w.morning ? w.dusk * 0.25 : 0);
+  T.rain = wx.rain; T.wet = wx.wet; T.glass = wx.rain > 0 ? 1 : (wx.snow ? 0.4 : 0);
+  T.cloud = wx.cloud; T.snow = wx.snow; T.wind = wx.wind + Math.min(live.wind, 60) / 600;
+  T.shafts = 0.3 + wx.fog * 0.5;
+  // sun & fog colours by time
+  const warm = w.morning ? [1.0, 0.86, 0.72] : [1.0, 0.92, 0.82];
+  T.sun = warm.map((c, i) => c * (1 - wx.cloud * 0.25) + [0.75, 0.8, 0.88][i] * wx.cloud * 0.25);
+  const dayFog = [0.56, 0.62, 0.7].map(c => c * dim), duskFog = [0.07, 0.08, 0.11], nightFog = [0.035, 0.045, 0.065];
+  T.fogC = [0, 1, 2].map(i => dayFog[i] * w.day + duskFog[i] * w.dusk + nightFog[i] * w.night);
+  T.storm = !!wx.storm;
+}
+
+let raf = 0, t0 = performance.now(), lastFlash = 0, nextFlash = 4000;
+function kick(){ if (!raf) raf = requestAnimationFrame(frame); }
+function ease(a, b, k){ return Array.isArray(a) ? a.map((v, i) => v + (b[i] - v) * k) : a + (b - a) * k; }
+
+function frame(now){
+  raf = 0;
+  if (!visible || document.hidden) return;
+  targets();
+  const intro = Math.min(1, (now - t0) / 2200);                    // lamps ignite on load
+  const k = 0.025;
+  for (const key of Object.keys(S)) S[key] = ease(S[key], T[key], key === 'emis' || key === 'rain' ? k * 0.8 : k);
+  // lightning
+  if (T.storm && now - lastFlash > nextFlash) { S.flash = 1; lastFlash = now; nextFlash = 5000 + Math.random() * 9000; }
+  S.flash *= 0.86; if (S.flash > 0.3 && Math.random() < 0.08) S.flash = 0.8;
+
+  const idle = now - lastMove > 3000;
+  let tx = target.x, ty = target.y;
+  if (idle) {
+    if (!idleFrom) idleFrom = now;
+    const t = (now - idleFrom) / 1000 * 0.3, e = Math.min(1, (now - idleFrom) / 2500);
+    tx += (0.42 + 0.28 * Math.sin(t) - tx) * e; ty += (0.46 + 0.14 * Math.sin(2 * t) - ty) * e;
+    if (!tiltOn) { camT.x += (Math.sin(t * 0.8) * 0.6 - camT.x) * 0.02 * e; camT.y += (Math.cos(t * 0.6) * 0.3 - camT.y) * 0.02 * e; }
+  }
+  const lk = idle ? 0.04 : 0.2;
+  light.x += (tx - light.x) * lk; light.y += (ty - light.y) * lk;
+  cam.x += (camT.x - cam.x) * 0.07; cam.y += (camT.y - cam.y) * 0.07;
+
+  const fade = Math.min(0.85, Math.max(0, window.scrollY / VH) * 1.1);
+  const time = (now / 1000) % 1000;
+  const x0 = rect.x / VW * 2 - 1, x1 = (rect.x + rect.w) / VW * 2 - 1;
+  const y1 = 1 - rect.y / VH * 2, y0 = 1 - (rect.y + rect.h) / VH * 2;
+  const camU = [-cam.x * 0.022, -cam.y * 0.022 * (imgW / imgH) * 0.75];
+  const flick = intro < 1 ? intro * (0.75 + 0.25 * Math.sin(now * 0.05) * Math.sin(now * 0.013)) : 1;
+
+  gl.bindVertexArray(quad); gl.disable(gl.BLEND);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFbo); gl.viewport(0, 0, shW, shH);
+  gl.useProgram(shad.pr);
+  gl.uniform4f(shad.u.uRect, -1, -1, 1, 1); gl.uniform1i(shad.u.tMask, TEX.masks);
+  gl.uniform2f(shad.u.uLight, light.x, light.y); gl.uniform1f(shad.u.uHeight, S.height);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  gl.useProgram(main.pr); const U = main.u;
+  gl.uniform4f(U.uRect, x0, y0, x1, y1);
+  gl.uniform2f(U.uShadowTexel, 1 / shW, 1 / shH);
+  gl.uniform2f(U.uLight, light.x, light.y); gl.uniform2f(U.uCam, camU[0], camU[1]);
+  gl.uniform1f(U.uAspect, imgW / imgH); gl.uniform1f(U.uTime, time);
+  gl.uniform1f(U.uFocus, 0.35); gl.uniform1f(U.uZoom, ZOOM);
+  gl.uniform1f(U.uHeight, S.height); gl.uniform1f(U.uIntensity, S.intensity * (0.4 + 0.6 * intro));
+  gl.uniform1f(U.uShininess, 48); gl.uniform1f(U.uShadow, 0.8);
+  gl.uniform3fv(U.uLightColor, S.lc); gl.uniform3fv(U.uFogColor, S.fogC); gl.uniform3fv(U.uSunTint, S.sun);
+  gl.uniform1f(U.uDay, S.day); gl.uniform1f(U.uDusk, S.dusk); gl.uniform1f(U.uNight, S.night);
+  gl.uniform1f(U.uAmbient, S.amb); gl.uniform1f(U.uCloud, S.cloud);
+  gl.uniform1f(U.uFog, S.fog); gl.uniform1f(U.uShafts, S.shafts); gl.uniform1f(U.uRain, S.rain * intro);
+  gl.uniform1f(U.uGlassRain, S.glass); gl.uniform1f(U.uEmis, S.emis * flick); gl.uniform1f(U.uWet, S.wet);
+  gl.uniform1f(U.uSnow, S.snow); gl.uniform1f(U.uWind, S.wind); gl.uniform1f(U.uFlash, S.flash);
+  gl.uniform1f(U.uFade, fade); gl.uniform1f(U.uQuality, mobile ? 0 : 1);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+  gl.useProgram(dust.pr); gl.bindVertexArray(dustVao); const D = dust.u;
+  gl.uniform4f(D.uRect, x0, y0, x1, y1);
+  gl.uniform2f(D.uLight, light.x, light.y); gl.uniform2f(D.uCam, camU[0], camU[1]);
+  gl.uniform1f(D.uTime, time); gl.uniform1f(D.uAspect, imgW / imgH); gl.uniform1f(D.uPx, dpr * rect.w / 1400);
+  gl.uniform1f(D.uSnow, S.snow > 0.5 ? 1 : 0); gl.uniform1f(D.uWind, S.wind); gl.uniform1f(D.uZoom, ZOOM);
+  gl.uniform3fv(D.uLightColor, S.lc); gl.uniform3fv(D.uFogColor, S.fogC); gl.uniform1f(D.uIntensity, S.intensity); gl.uniform1f(D.uFade, fade);
+  gl.drawArrays(gl.POINTS, 0, S.snow > 0.5 ? NP : Math.round(NP * 0.73));
+  gl.disable(gl.BLEND);
+
+  kick();
+}
+
+Promise.all(Object.keys(TEX).map(loadTex)).then(() => {
+  gl.useProgram(main.pr);
+  gl.uniform1i(main.u.tColor, TEX.color); gl.uniform1i(main.u.tAlbedo, TEX.albedo); gl.uniform1i(main.u.tNormal, TEX.normal);
+  gl.uniform1i(main.u.tMask, TEX.masks); gl.uniform1i(main.u.tEmis, TEX.emissive); gl.uniform1i(main.u.tShadow, 5);
+  makeShadow(); resize();
+  targets(); Object.assign(S, JSON.parse(JSON.stringify(T))); S.emis = 0; S.rain = 0;   // start from the live state, lamps off
+  updateLabel();
+  t0 = performance.now();
+  canvas.classList.add('on'); $('poster').classList.add('off');
+  window.__ready = true;
+  kick();
+}).catch(e => console.warn('sahne yüklenemedi', e));
+})();
+</script>
+</body>
+</html>

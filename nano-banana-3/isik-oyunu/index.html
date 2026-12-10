@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Işık Oyunu · 2.5D Relighting</title>
+<style>
+  html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:system-ui,Segoe UI,sans-serif}
+  canvas{display:block;width:100vw;height:100vh;touch-action:none;cursor:none}
+  #panel{position:fixed;top:14px;right:14px;width:230px;padding:12px 14px 10px;border-radius:12px;
+    background:rgba(12,12,16,.72);backdrop-filter:blur(10px);color:#ddd;font-size:12px;
+    border:1px solid rgba(255,255,255,.08);user-select:none;transition:opacity .3s}
+  #panel h3{margin:0 0 8px;font-size:12px;letter-spacing:.12em;color:#ffcf8a;font-weight:700}
+  #panel label{display:flex;justify-content:space-between;margin-top:7px}
+  #panel label span:last-child{color:#888;font-variant-numeric:tabular-nums}
+  #panel input[type=range]{width:100%;accent-color:#ffb560;margin:3px 0 0}
+  #panel input[type=color]{width:100%;height:24px;border:0;background:none;padding:0;margin-top:4px}
+  #toggle{position:fixed;top:14px;right:14px;display:none;background:rgba(12,12,16,.72);color:#ffcf8a;
+    border:1px solid rgba(255,255,255,.1);border-radius:10px;padding:7px 11px;font-size:12px;cursor:pointer}
+  #panel .hide{float:right;cursor:pointer;color:#777}
+  #err{position:fixed;inset:0;display:none;align-items:center;justify-content:center;color:#f88;font-size:14px;padding:30px;text-align:center}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="panel">
+  <h3>IŞIK <span class="hide" id="hide">✕</span></h3>
+  <label><span>Işık yüksekliği</span><span id="v_height"></span></label><input id="height" type="range" min="0.05" max="1.2" step="0.01" value="0.38">
+  <label><span>Işık şiddeti</span><span id="v_intensity"></span></label><input id="intensity" type="range" min="0" max="6" step="0.05" value="3.6">
+  <label><span>Ortam ışığı</span><span id="v_ambient"></span></label><input id="ambient" type="range" min="0" max="0.4" step="0.005" value="0.08">
+  <label><span>Parlaklık (shininess)</span><span id="v_shininess"></span></label><input id="shininess" type="range" min="4" max="256" step="1" value="64">
+  <label><span>Gölge gücü</span><span id="v_shadow"></span></label><input id="shadow" type="range" min="0" max="1" step="0.01" value="0.85">
+  <label><span>Işık rengi</span><span></span></label><input id="color" type="color" value="#ffb066">
+</div>
+<button id="toggle">IŞIK ⚙</button>
+<div id="err"></div>
+
+<script id="vs" type="x-shader/x-vertex">#version 300 es
+in vec2 p;
+out vec2 vUv;
+uniform vec4 uRect; // x0,y0,x1,y1 in clip space
+void main(){
+  vUv = p * 0.5 + 0.5;
+  gl_Position = vec4(mix(uRect.xy, uRect.zw, vUv), 0.0, 1.0);
+}
+</script>
+
+<script id="fsShadow" type="x-shader/x-fragment">#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 o;
+uniform sampler2D tDepth;
+uniform vec2 uLight;
+uniform float uHeight;
+const float DEPTH_SCALE = 0.35;
+float depthSoft(vec2 uv, float lod){ return textureLod(tDepth, uv, lod).r * DEPTH_SCALE; }
+// screen-space soft shadow, written at half resolution and blurred in the main pass
+void main(){
+  vec2 uv = vUv;
+  float h = textureLod(tDepth, uv, 1.0).r * DEPTH_SCALE;
+  const int STEPS = 24;
+  vec2 d2 = uLight - uv;
+  float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  float vis = 1.0;
+  for (int i = 1; i <= STEPS; i++) {
+    float t = (float(i) - jitter) / float(STEPS);
+    t = t * t * 0.6 + t * 0.4;                    // denser near the pixel
+    vec2 s = uv + d2 * t;
+    float rayH = mix(h, uHeight, t);
+    float sceneH = depthSoft(s, 1.0 + 3.0 * t);   // blurrier depth farther along the ray
+    float occ = sceneH - rayH - 0.006;
+    float soft = smoothstep(0.0, 0.015 + 0.08 * t, occ);   // farther blockers = softer penumbra
+    vis = min(vis, 1.0 - soft);
+  }
+  o = vec4(vis, vis, vis, 1.0);
+}
+</script>
+
+<script id="fs" type="x-shader/x-fragment">#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 o;
+uniform sampler2D tColor, tAlbedo, tNormal, tDepth, tMetal, tShadow;
+uniform vec2  uShadowTexel;
+uniform vec2  uLight;      // light position in image uv (0..1, y up)
+uniform float uHeight;     // light z above the far plane
+uniform float uIntensity, uAmbient, uShininess, uShadow;
+uniform vec3  uLightColor;
+uniform float uAspect;     // image width / height
+uniform vec2  uTexel;
+uniform float uTime;
+
+const float DEPTH_SCALE = 0.35;   // how far depth=1 sticks out toward the viewer
+
+vec3 toLin(vec3 c){ return pow(c, vec3(2.2)); }
+float depthAt(vec2 uv){ return texture(tDepth, uv).r * DEPTH_SCALE; }
+float depthSoft(vec2 uv, float lod){ return textureLod(tDepth, uv, lod).r * DEPTH_SCALE; }
+
+vec3 aces(vec3 x){
+  const float a=2.51, b=0.03, c=2.43, d=0.59, e=0.14;
+  return clamp((x*(a*x+b))/(x*(c*x+d)+e), 0.0, 1.0);
+}
+float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
+
+void main(){
+  vec2 uv = vUv;
+  vec3 albedo = toLin(texture(tAlbedo, uv).rgb);
+  vec3 baked  = toLin(texture(tColor,  uv).rgb);
+  float metal = texture(tMetal, uv).r;
+  vec3 N = normalize(texture(tNormal, uv).rgb * 2.0 - 1.0);
+
+  float h = depthAt(uv);
+  vec3 P  = vec3(uv.x * uAspect, uv.y, h);
+  vec3 LP = vec3(uLight.x * uAspect, uLight.y, uHeight);
+  vec3 Lv = LP - P;
+  float dist = length(Lv);
+  vec3 L = Lv / dist;
+  vec3 V = vec3(0.0, 0.0, 1.0);
+  vec3 H = normalize(L + V);
+
+  // attenuation: smooth inverse-square with a soft core
+  float att = 1.0 / (1.0 + 26.0 * dist * dist);
+  att *= smoothstep(1.3, 0.0, dist);
+
+  float NdotL = max(dot(N, L), 0.0);
+
+  // soft shadow: 3x3 gaussian over the half-res shadow buffer
+  float vis = 0.0;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    float w = (x == 0 ? 2.0 : 1.0) * (y == 0 ? 2.0 : 1.0);
+    vis += texture(tShadow, uv + vec2(x, y) * uShadowTexel * 1.6).r * w;
+  }
+  vis = mix(1.0, vis / 16.0, uShadow);
+
+  // Blinn-Phong
+  float spec = pow(max(dot(N, H), 0.0), uShininess) * (uShininess + 8.0) / 25.0;
+  vec3 specCol = mix(vec3(0.04), albedo * 1.4 + 0.1, metal);
+  float specK = mix(0.06, 1.0, metal);
+
+  vec3 lightC = uLightColor * uIntensity;
+  vec3 diffuse = albedo * (1.0 - metal * 0.6) * NdotL;
+  vec3 direct = (diffuse + specCol * spec * specK * NdotL) * lightC * att * vis;
+
+  // ambient: a dim, cool version of the baked render keeps the room readable
+  vec3 amb = mix(albedo, baked, 0.5) * uAmbient * vec3(0.75, 0.85, 1.05);
+
+  // bounce: faint warm fill near the light so shadows aren't pitch black
+  vec3 bounce = albedo * lightC * att * 0.05;
+
+  vec3 col = amb + direct + bounce;
+
+  // glow around the light (in screen space, aspect-correct)
+  vec2 gd = (uv - uLight) * vec2(uAspect, 1.0);
+  float g = length(gd);
+  float hscale = 0.6 + uHeight;
+  col += uLightColor * uIntensity * (0.012 / (g * g * 22.0 / hscale + 0.06) * 0.35 + exp(-g * 70.0) * 0.7);
+
+  col = aces(col * 1.15);
+  col = pow(col, vec3(1.0 / 2.2));
+
+  // vignette
+  vec2 q = vUv - 0.5;
+  float vig = smoothstep(0.95, 0.25, length(q * vec2(uAspect * 0.8, 1.0)));
+  col *= mix(0.55, 1.0, vig);
+
+  // film grain
+  col += (hash(gl_FragCoord.xy + fract(uTime) * 100.0) - 0.5) * 0.012;
+
+  o = vec4(col, 1.0);
+}
+</script>
+
+<script>
+(() => {
+const canvas = document.getElementById('c');
+const gl = canvas.getContext('webgl2', { antialias: false, premultipliedAlpha: false });
+const fail = m => { const e = document.getElementById('err'); e.textContent = m; e.style.display = 'flex'; throw new Error(m); };
+if (!gl) fail('WebGL2 desteklenmiyor.');
+
+function shader(type, src) {
+  const s = gl.createShader(type); gl.shaderSource(s, src.trim()); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) fail(gl.getShaderInfoLog(s));
+  return s;
+}
+const vsSrc = document.getElementById('vs').textContent;
+function program(fsId, uniforms) {
+  const pr = gl.createProgram();
+  gl.attachShader(pr, shader(gl.VERTEX_SHADER, vsSrc));
+  gl.attachShader(pr, shader(gl.FRAGMENT_SHADER, document.getElementById(fsId).textContent));
+  gl.bindAttribLocation(pr, 0, 'p');
+  gl.linkProgram(pr);
+  if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) fail(gl.getProgramInfoLog(pr));
+  const u = {};
+  for (const n of uniforms) u[n] = gl.getUniformLocation(pr, n);
+  return { pr, u };
+}
+const main = program('fs', ['tColor','tAlbedo','tNormal','tDepth','tMetal','tShadow','uShadowTexel','uLight','uHeight',
+  'uIntensity','uAmbient','uShininess','uShadow','uLightColor','uAspect','uTexel','uTime','uRect']);
+const shad = program('fsShadow', ['tDepth','uLight','uHeight','uRect']);
+const U = main.u;
+
+const buf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0);
+gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+// half-res shadow buffer (texture unit 5)
+let shadowTex, shadowFbo, shadowW = 1, shadowH = 1;
+function makeShadowBuffer() {
+  shadowW = Math.round(imgW / 2); shadowH = Math.round(imgH / 2);
+  shadowTex = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE5);
+  gl.bindTexture(gl.TEXTURE_2D, shadowTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, shadowW, shadowH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  shadowFbo = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, shadowTex, 0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+}
+
+const names = ['color','albedo','normal','depth','metal'];
+let imgW = 4, imgH = 3, loaded = 0;
+function loadTex(name, unit) {
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => {
+      const t = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      if (name === 'color') { imgW = img.naturalWidth; imgH = img.naturalHeight; }
+      res();
+    };
+    img.onerror = () => rej(name);
+    img.src = name + '.png';
+  });
+}
+
+// ---- controls
+const ctl = {};
+const fmt = { height: 2, intensity: 2, ambient: 3, shininess: 0, shadow: 2 };
+for (const id of Object.keys(fmt)) {
+  const el = document.getElementById(id), out = document.getElementById('v_' + id);
+  const upd = () => { ctl[id] = parseFloat(el.value); out.textContent = ctl[id].toFixed(fmt[id]); };
+  el.addEventListener('input', upd); upd();
+}
+const colorEl = document.getElementById('color');
+const hex2rgb = h => [1,3,5].map(i => parseInt(h.substr(i, 2), 16) / 255);
+ctl.color = hex2rgb(colorEl.value);
+colorEl.addEventListener('input', () => ctl.color = hex2rgb(colorEl.value));
+const panel = document.getElementById('panel'), toggle = document.getElementById('toggle');
+document.getElementById('hide').onclick = () => { panel.style.display = 'none'; toggle.style.display = 'block'; };
+toggle.onclick = () => { panel.style.display = 'block'; toggle.style.display = 'none'; };
+if (innerWidth < 700) { panel.style.display = 'none'; toggle.style.display = 'block'; }
+
+// ---- layout (contain)
+let rect = { x: 0, y: 0, w: 1, h: 1 };
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.round(innerWidth * dpr);
+  canvas.height = Math.round(innerHeight * dpr);
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  const s = Math.min(innerWidth / imgW, innerHeight / imgH);
+  rect.w = imgW * s; rect.h = imgH * s;
+  rect.x = (innerWidth - rect.w) / 2; rect.y = (innerHeight - rect.h) / 2;
+}
+addEventListener('resize', resize);
+
+// ---- pointer + idle figure-eight
+const target = { x: 0.3, y: 0.55 }, light = { x: 0.3, y: 0.55 };
+let lastMove = -1e9, idleT0 = 0, idleFrom = null;
+function setPointer(cx, cy) {
+  target.x = (cx - rect.x) / rect.w;
+  target.y = 1 - (cy - rect.y) / rect.h;
+  lastMove = performance.now();
+  idleFrom = null;
+}
+canvas.addEventListener('pointermove', e => setPointer(e.clientX, e.clientY));
+canvas.addEventListener('pointerdown', e => setPointer(e.clientX, e.clientY));
+canvas.addEventListener('touchmove', e => { const t = e.touches[0]; setPointer(t.clientX, t.clientY); e.preventDefault(); }, { passive: false });
+
+function frame(now) {
+  const idle = now - lastMove > 3000;
+  let tx = target.x, ty = target.y;
+  if (idle) {
+    if (!idleFrom) { idleFrom = now; }
+    const t = (now - idleFrom) / 1000 * 0.32;
+    const ease = Math.min(1, (now - idleFrom) / 2500);    // blend in smoothly
+    const fx = 0.5 + 0.34 * Math.sin(t);
+    const fy = 0.52 + 0.17 * Math.sin(2 * t);
+    tx = target.x + (fx - target.x) * ease;
+    ty = target.y + (fy - target.y) * ease;
+  }
+  const k = idle ? 0.04 : 0.22;
+  light.x += (tx - light.x) * k;
+  light.y += (ty - light.y) * k;
+
+  // pass 1: shadow buffer
+  if (ctl.shadow > 0) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFbo);
+    gl.viewport(0, 0, shadowW, shadowH);
+    gl.useProgram(shad.pr);
+    gl.uniform4f(shad.u.uRect, -1, -1, 1, 1);
+    gl.uniform1i(shad.u.tDepth, 3);
+    gl.uniform2f(shad.u.uLight, light.x, light.y);
+    gl.uniform1f(shad.u.uHeight, ctl.height);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  // pass 2: lighting
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  gl.useProgram(main.pr);
+  gl.clearColor(0, 0, 0, 1);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  const x0 = rect.x / innerWidth * 2 - 1, x1 = (rect.x + rect.w) / innerWidth * 2 - 1;
+  const y1 = 1 - rect.y / innerHeight * 2, y0 = 1 - (rect.y + rect.h) / innerHeight * 2;
+  gl.uniform4f(U.uRect, x0, y0, x1, y1);
+  gl.uniform2f(U.uLight, light.x, light.y);
+  gl.uniform1f(U.uHeight, ctl.height);
+  gl.uniform1f(U.uIntensity, ctl.intensity);
+  gl.uniform1f(U.uAmbient, ctl.ambient);
+  gl.uniform1f(U.uShininess, ctl.shininess);
+  gl.uniform1f(U.uShadow, ctl.shadow);
+  gl.uniform3fv(U.uLightColor, ctl.color);
+  gl.uniform1f(U.uAspect, imgW / imgH);
+  gl.uniform2f(U.uTexel, 1 / imgW, 1 / imgH);
+  gl.uniform2f(U.uShadowTexel, 1 / shadowW, 1 / shadowH);
+  gl.uniform1f(U.uTime, (now / 1000) % 100);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  requestAnimationFrame(frame);
+}
+
+Promise.all(names.map((n, i) => loadTex(n, i))).then(() => {
+  gl.useProgram(main.pr);
+  names.forEach((n, i) => gl.uniform1i(U['t' + n[0].toUpperCase() + n.slice(1)], i));
+  gl.uniform1i(U.tShadow, 5);
+  makeShadowBuffer();
+  resize();
+  window.__ready = true;
+  requestAnimationFrame(frame);
+}).catch(n => fail(n + '.png yüklenemedi. Sayfayı yerel sunucudan açın: python -m http.server'));
+})();
+</script>
+</body>
+</html>
